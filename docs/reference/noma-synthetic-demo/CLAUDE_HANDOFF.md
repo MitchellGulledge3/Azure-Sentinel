@@ -23,34 +23,60 @@ live behavior or publishing success.
 ## Starting reference
 
 Repository: https://github.com/MitchellGulledge3/Azure-Sentinel
-
-Branch: `reference/noma-synthetic-demo`
-
+Draft PR: https://github.com/MitchellGulledge3/Azure-Sentinel/pull/3
+Reference branch: `reference/noma-synthetic-demo`
+Reference commit: `58ee0c900a1c2c681ec64af19b40976c715fc1ba`
 Reference directory: `docs/reference/noma-synthetic-demo/`
 
-Start by reading its `README.md`, `demo.py`, `test_demo.py`, `fixtures.json`,
-`demo-queries.kql`, and `infra/main.bicep`. This is a draft reference in a personal
-fork, not an upstream submission or an official Noma release. Use the branch/PR
-as reference, but base production work on an approved, up-to-date branch in a
-Noma-controlled fork; do not carry unrelated personal-fork changes upstream.
+### Preflight: create your own implementation branch
 
-Then read `Solutions/Noma/README.md`, its four CCF JSON source artifacts,
+Do not create or modify the personal reference fork unless the owner explicitly
+asks you to. First verify the Noma-controlled fork and current base branch:
+
+```bash
+git remote -v
+git status --short
+gh auth status
+gh repo view --json nameWithOwner,parent,defaultBranchRef
+```
+
+Create an implementation branch from the Noma fork's current, approved base
+branch; do not assume `master` or `main` is the base. Add the personal reference
+repository as a read-only remote and fetch the pinned reference snapshot:
+
+```bash
+git remote get-url copilot-reference >/dev/null 2>&1 ||
+  git remote add copilot-reference https://github.com/MitchellGulledge3/Azure-Sentinel.git
+git fetch copilot-reference reference/noma-synthetic-demo
+git rev-parse copilot-reference/reference/noma-synthetic-demo
+git switch -c <noma-feature-branch> <fork-name>/<approved-base>
+git checkout copilot-reference/reference/noma-synthetic-demo --
+  Solutions/Noma
+  Logos/noma-placeholder.svg
+  docs/reference/noma-synthetic-demo/ccf-deployment
+```
+
+Stop and report the blocker if the Noma fork, base branch, remote, reference
+branch or pinned commit is unavailable. Do not manufacture a repository URL,
+base branch or PR target.
+
+Start by reading the fetched reference `docs/reference/noma-synthetic-demo/`
+files and the current implementation under `Solutions/Noma/`. Read
+`Solutions/Noma/README.md`, the four canonical CCF JSON source artifacts,
 `docs/reference/noma-synthetic-demo/ccf-deployment/main.bicep`,
-`docs/reference/noma-synthetic-demo/ccf-deployment/azuredeploy.json` and
+`docs/reference/noma-synthetic-demo/ccf-deployment/azuredeploy.json`, and
 `Solutions/Noma/Tests/probe_api.py`.
-Those files implement the subsequently verified source contract: JSON
-`clientId`/`secret` login at `/auth`, `accessToken` bearer use at `/graphql/v1`,
-`PaginationContextInput` with `take` and `cursor`, and traversal through
-`data.issues.items.edges[*].node` until `hasNextPage=false`. They deliberately
-contain no credentials. Initial all-page Azure CCF ingestion is verified;
-production runtime qualification and publishing metadata remain.
 
-The separate synthetic reference demonstrates manual ingestion through a Direct DCR into
-`NomaDemoFindings_CL`, plus a labeled connector definition and investigation
-queries. It does NOT implement Noma authentication, API calls, pagination,
-incremental collection, a scheduled collector, a live CCF instance, or a
-publishable solution. Its schema is fictional. It is not evidence that a
-production connector works. Keep it synthetic and separate from real data.
+These files implement the verified source contract: JSON `clientId`/`secret`
+login at `/auth`, `accessToken` bearer use at `/graphql/v1`,
+`PaginationContextInput` with `take` and `cursor`, and traversal through
+`data.issues.items.edges[*].node` until `hasNextPage=false`. They contain no
+credentials. Initial all-page Azure CCF ingestion is verified; recurring
+runtime behavior and publishing metadata remain. The separate
+`docs/reference/noma-synthetic-demo/` directory is synthetic and must stay
+separate from the real CCF implementation. Its schema and fixtures are fictional.
+Do not copy it into production package data or route real API rows into
+`NomaDemoFindings_CL`.
 
 ## 1. Establish the verified API contract
 
@@ -72,6 +98,12 @@ URLs, credentials, authentication headers, or server behavior:
   late-arriving records, updates/deletes and historical backfill behavior.
 - Finding identifiers, severity/status enums, asset/owner identifiers, sensitive
   fields, response-size limits, timeouts, rate limits and Retry-After semantics.
+
+Do not assume timestamp filtering or incremental updates exist. The verified
+`issues` API exposed no timestamp filter or sort argument, so the initial
+collector is a full snapshot on each poll. If Noma confirms a production
+incremental contract, document and test that contract first; otherwise preserve
+snapshot semantics and do not describe snapshot replay as incremental collection.
 
 Request only redacted examples in conversation. Load secrets through approved
 environment/secret storage, redact logs, and never commit credentials, capability
@@ -125,16 +157,19 @@ which subscription or workspace to use.
 Add focused tests for the actual implementation, using redacted contract
 fixtures. Cover successful and failed authentication, token expiry, multiple
 pages and termination, empty results, duplicate/replayed findings, same-timestamp
-updates, incremental windows, late arrivals, restart/checkpoint recovery,
+updates, full-snapshot replay, late arrivals, restart/re-scan recovery,
 GraphQL errors/partial data under HTTP 200, 429/Retry-After, transient/terminal
 errors, malformed payloads and schema/transform type correctness.
 
 In an explicitly approved lab, deploy the production path, collect known real
 Noma test findings, and verify exact expected IDs, mapped fields and timestamps
-in Sentinel. Demonstrate a second incremental run and a restart without silent
-loss; describe any expected replay duplicates. Record sanitized commands,
-outcomes and limitations. Verify the connector UI and health behavior in the
-portal, not just ARM readback. Never substitute synthetic rows for live proof.
+in Sentinel. Demonstrate a second full-snapshot run and a restart without silent loss;
+describe expected replay duplicates. If Noma provides a verified timestamp
+filter and updated/deleted semantics, additionally demonstrate a second
+incremental run and overlap/replay handling for that contract. Record sanitized
+commands, outcomes and limitations. Verify the connector UI and health behavior
+in the portal, not just ARM readback. Never substitute synthetic rows for live
+proof.
 
 ## 5. Package, submit, and distinguish submission from publication
 
@@ -148,6 +183,38 @@ complete report between `[REPORT_START]` and `[REPORT_END]`. Do not replace it
 with ad-hoc validators, suppress failing checks, edit protected tooling, or label
 skipped checks as passed. Report missing tooling as a blocker.
 
+Use the standard CCF source layout and one data-connector definition:
+
+- `Solutions/Noma/Data/Solution_Noma.json`
+- `Solutions/Noma/SolutionMetadata.json`
+- `Solutions/Noma/ReleaseNotes.md`
+- `Solutions/Noma/Data Connectors/NomaSecurityIssuesLogs_ccf/NomaSecurityIssuesLogs_connectorDefinition.json`
+- `.../NomaSecurityIssuesLogs_PollerConfig.json`
+- `.../NomaSecurityIssuesLogs_DCR.json`
+- `.../NomaSecurityIssuesLogs_Table.json`
+
+Replace every placeholder publisher, offer ID, support name/email/link,
+first-publish date and logo before claiming an official or publishable package.
+The existing `noma-placeholder.svg` is not Noma brand artwork. Do not commit it
+as an official logo. If approved values or an approved logo are unavailable,
+create a clearly marked draft PR in the Noma fork only; do not claim upstream,
+Marketplace or Content Hub readiness.
+
+For a real package after confirming the version bump and release note, run:
+
+```bash
+pwsh .script/local-validation/build-and-validate.ps1 \
+  -SolutionName "Noma" \
+  -VersionBump "<patch|minor|major>" \
+  -ReleaseNotes "<specific Noma package change>"
+```
+
+Preserve `Package/3.x.y.zip`, `Package/mainTemplate.json`, and
+`Package/createUiDefinition.json` generated by the tool. Do not hand-edit
+generated package files or substitute them with the standalone deployment
+template. Run a validation-only pass only through the canonical script if the
+checked-out script supports `-SkipPackaging` and `-ValidationSkip`.
+
 Review current contribution/onboarding requirements:
 
 - https://learn.microsoft.com/azure/sentinel/create-custom-connector
@@ -156,13 +223,31 @@ Review current contribution/onboarding requirements:
 - https://github.com/Azure/Azure-Sentinel/wiki
 
 Confirm the current Microsoft/partner onboarding, publisher ownership, support
-and licensing requirements with the responsible owners. Prepare a clean draft
-PR from Noma's fork to `Azure/Azure-Sentinel` only when Noma explicitly authorizes
-that submission. Include implementation scope, redacted live evidence, test and
-package reports, operational limitations and reviewer steps. Do not merge or
-publish without owner approval. An upstream PR, its merge, and a Marketplace /
-Content Hub release are separate milestones; Microsoft review, certification
-and release processes cannot be guaranteed or bypassed by Claude.
+and licensing requirements with the responsible owners. First prepare a clean draft PR in the Noma-controlled fork and target its
+approved base branch. After Noma explicitly authorizes upstream submission,
+prepare a separate clean draft PR from that fork to `Azure/Azure-Sentinel`.
+Record the actual fork URL, source branch and PR URL; do not infer or fabricate
+them. Include implementation scope, redacted live evidence, test and package
+reports, operational limitations and reviewer steps. Do not merge or publish
+without owner approval. A fork PR, an upstream PR, an upstream merge, and a
+Marketplace/Content Hub release are separate milestones; Microsoft review,
+certification and release processes cannot be guaranteed or bypassed by Claude.
+
+Example fork-PR command after commit and push (replace every placeholder):
+
+```bash
+gh pr create \
+  --repo "<noma-fork-owner>/Azure-Sentinel" \
+  --base "<approved-base-branch>" \
+  --head "<noma-feature-branch>" \
+  --draft \
+  --title "<draft implementation title>" \
+  --body-file "<pr-body.md>"
+```
+
+Verify the returned PR URL, base/head/draft state and changed files. Do not
+run `gh pr merge`, mark the PR ready for review, or open it against upstream
+without explicit approval.
 
 ## Done criteria and final handoff
 
