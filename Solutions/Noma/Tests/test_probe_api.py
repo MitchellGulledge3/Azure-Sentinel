@@ -43,6 +43,14 @@ class NomaContractTests(unittest.TestCase):
     def test_empty_snapshot_is_successful_not_an_error(self):
         self.assertEqual(self.collect([page([])])["issues"], 0)
 
+    def test_empty_terminal_page_accepts_null_cursor(self):
+        empty = page([])
+        empty["data"]["issues"]["items"]["pageInfo"]["endCursor"] = None
+        records, cursor, more = probe_api.validate_page(empty)
+        self.assertEqual(records, [])
+        self.assertIsNone(cursor)
+        self.assertFalse(more)
+
     def test_graphql_errors_reject_even_partial_data(self):
         response = page(["one"])
         response["errors"] = [{"message": "Test error"}]

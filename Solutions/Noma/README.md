@@ -150,7 +150,7 @@ subsequent packaging, following `.github/instructions/packaging.instructions.md`
 Do not treat Bicep compilation, probe tests, missing/failed validation steps, or
 a standalone ARM template as solution certification.
 
-Current checks: seven contract-probe tests pass; the exact live request
+Current checks: eight contract-probe tests pass; the exact live request
 completes both pages; Bicep emits the ARM JSON with BCP081 warnings for local
 SecurityInsights type metadata. Server-side ARM validation succeeded. Before
 deployment, read-only what-if showed five creates, no modifications or deletions.

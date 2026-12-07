@@ -61,9 +61,50 @@ def check_mode(config):
         raise ValueError("This runner supports synthetic-only mode; live Noma polling is not implemented.")
     if config["table"] != "NomaDemoFindings_CL":
         raise ValueError("This demo requires its dedicated NomaDemoFindings_CL table.")
+    if config["dcr"] != "dcr-noma-demo":
+        raise ValueError("This demo requires the dedicated dcr-noma-demo DCR.")
     for field in ("subscriptionId", "tenantId", "workspaceCustomerId"):
         if uuid.UUID(config[field]).int == 0:
             raise ValueError("Configure a nonzero Azure identifier for " + field)
+
+
+def validate_synthetic_dcr(resource, config):
+    if resource.get("kind") != "Direct":
+        raise ValueError("Refusing to ingest through a non-Direct synthetic DCR.")
+    if resource.get("tags", {}).get("dataMode") != "synthetic-only":
+        raise ValueError("Refusing to ingest through a DCR that is not tagged synthetic-only.")
+    if resource.get("tags", {}).get("workload") != "noma-demo":
+        raise ValueError("Refusing to ingest through an unrelated DCR.")
+    properties = resource.get("properties", {})
+    stream_name = "Custom-NomaDemoFindings_CL"
+    streams = properties.get("streamDeclarations", {})
+    if set(streams) != {stream_name}:
+        raise ValueError("Synthetic DCR must declare exactly the dedicated synthetic stream.")
+    flows = properties.get("dataFlows", [])
+    if len(flows) != 1:
+        raise ValueError("Synthetic DCR must contain exactly one data flow.")
+    flow = flows[0]
+    if (
+        set(flow.get("streams", [])) != {stream_name}
+        or flow.get("destinations") != ["demoWorkspace"]
+        or flow.get("outputStream") != stream_name
+        or flow.get("transformKql") != "source | where IsSynthetic == true"
+    ):
+        raise ValueError("Synthetic DCR data flow configuration is not exact.")
+    expected_workspace_id = (
+        "/subscriptions/{subscriptionId}/resourceGroups/{resourceGroup}"
+        "/providers/Microsoft.OperationalInsights/workspaces/{workspace}"
+    ).format(**config)
+    destinations = properties.get("destinations", {}).get("logAnalytics", [])
+    if len(destinations) != 1:
+        raise ValueError("Synthetic DCR must contain exactly one workspace destination.")
+    destination = destinations[0]
+    if (
+        destination.get("name") != "demoWorkspace"
+        or destination.get("workspaceResourceId", "").lower() != expected_workspace_id.lower()
+    ):
+        raise ValueError("Synthetic DCR destination does not match the configured Sentinel workspace.")
+    return True
 
 
 def build_records(fixtures, run_id, now):
@@ -162,10 +203,12 @@ def ingest(config, records, run_id):
         "/subscriptions/{subscriptionId}/resourceGroups/{resourceGroup}"
         "/providers/Microsoft.Insights/dataCollectionRules/{dcr}"
     ).format(**config)
-    dcr = az_json(
+    dcr_resource = az_json(
         "resource", "show", "--subscription", config["subscriptionId"],
         "--ids", resource_id, "--api-version", "2023-03-11",
-    )["properties"]
+    )
+    validate_synthetic_dcr(dcr_resource, config)
+    dcr = dcr_resource["properties"]
     url = ingestion_url(dcr["endpoints"]["logsIngestion"], dcr["immutableId"])
     if len(json.dumps(records).encode("utf-8")) >= 1024 * 1024:
         raise ValueError("Demo exceeds the 1 MB API request limit.")

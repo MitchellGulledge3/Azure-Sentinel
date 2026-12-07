@@ -70,6 +70,52 @@ class SyntheticDemoTests(unittest.TestCase):
             .endswith("?api-version=2023-01-01")
         )
 
+    def test_synthetic_dcr_must_match_fixed_destination_and_tags(self):
+        config = demo.load_json(demo.ROOT / "config.example.json")
+        for field in ("subscriptionId", "tenantId", "workspaceCustomerId"):
+            config[field] = self.run_id
+        resource = {
+            "kind": "Direct",
+            "tags": {"workload": "noma-demo", "dataMode": "synthetic-only"},
+            "properties": {
+                "streamDeclarations": {"Custom-NomaDemoFindings_CL": {}},
+                "dataFlows": [{
+                    "streams": ["Custom-NomaDemoFindings_CL"],
+                    "destinations": ["demoWorkspace"],
+                    "outputStream": "Custom-NomaDemoFindings_CL",
+                    "transformKql": "source | where IsSynthetic == true",
+                }],
+                "destinations": {"logAnalytics": [{
+                    "name": "demoWorkspace",
+                    "workspaceResourceId": (
+                        "/subscriptions/{subscriptionId}/resourceGroups/{resourceGroup}"
+                        "/providers/Microsoft.OperationalInsights/workspaces/{workspace}"
+                    ).format(**config),
+                }]},
+            },
+        }
+        self.assertTrue(demo.validate_synthetic_dcr(resource, config))
+        bad = copy.deepcopy(resource)
+        bad["tags"]["dataMode"] = "production"
+        with self.assertRaises(ValueError):
+            demo.validate_synthetic_dcr(bad, config)
+        bad = copy.deepcopy(resource)
+        bad["kind"] = "Windows"
+        with self.assertRaises(ValueError):
+            demo.validate_synthetic_dcr(bad, config)
+        bad = copy.deepcopy(resource)
+        bad["properties"]["streamDeclarations"] = {}
+        with self.assertRaises(ValueError):
+            demo.validate_synthetic_dcr(bad, config)
+        bad = copy.deepcopy(resource)
+        bad["properties"]["dataFlows"][0]["destinations"] = ["demoWorkspace", "unexpected"]
+        with self.assertRaises(ValueError):
+            demo.validate_synthetic_dcr(bad, config)
+        bad = copy.deepcopy(resource)
+        bad["properties"]["dataFlows"][0]["transformKql"] = "source"
+        with self.assertRaises(ValueError):
+            demo.validate_synthetic_dcr(bad, config)
+
     def test_verification_rejects_duplicates_missing_and_non_synthetic_rows(self):
         rows = demo.build_records(self.fixtures, self.run_id, self.now)
         state = {

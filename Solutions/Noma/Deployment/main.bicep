@@ -15,7 +15,7 @@ param clientId string
 @description('Noma client secret. Supply through a secure parameter source, never a committed file.')
 param clientSecret string
 
-@description('Opt in to recurring live Noma API collection. False deploys infrastructure only.')
+@description('Opt in to recurring live Noma API collection. False omits the poller resource but does not delete an existing poller; explicitly delete the workspace-scoped NomaIssues poller resource to stop collection.')
 param pollingEnabled bool = false
 
 var tableConfig = loadJsonContent('../Data Connectors/Noma_CCF/NomaIssues_Table.json')

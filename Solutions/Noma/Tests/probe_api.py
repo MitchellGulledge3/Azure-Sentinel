@@ -48,11 +48,18 @@ def validate_page(response):
             raise ValueError("Unexpected issue field types or missing ID.")
         records.append(copy.deepcopy(node))
     page = items["pageInfo"]
-    if not isinstance(page.get("hasNextPage"), bool) or not isinstance(page.get("endCursor"), str):
+    if not isinstance(page.get("hasNextPage"), bool):
         raise ValueError("Unexpected pagination metadata.")
-    if page["hasNextPage"] and (not page["endCursor"] or not records):
+    more = page["hasNextPage"]
+    end_cursor = page.get("endCursor")
+    if more:
+        if not isinstance(end_cursor, str) or not end_cursor:
+            raise ValueError("Unexpected pagination metadata.")
+    elif end_cursor is not None and not isinstance(end_cursor, str):
+        raise ValueError("Unexpected pagination metadata.")
+    if more and not records:
         raise ValueError("Pagination claims another page without records or a cursor.")
-    return records, page["endCursor"], page["hasNextPage"]
+    return records, end_cursor, more
 
 
 class NoRedirect(urllib.request.HTTPRedirectHandler):
