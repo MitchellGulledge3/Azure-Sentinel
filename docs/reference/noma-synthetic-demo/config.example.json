@@ -1,0 +1,14 @@
+{
+  "subscriptionId": "<your-subscription-id>",
+  "tenantId": "<your-tenant-id>",
+  "resourceGroup": "<existing-resource-group>",
+  "workspace": "<existing-sentinel-workspace>",
+  "workspaceCustomerId": "<workspace-customer-id-not-resource-id>",
+  "table": "NomaDemoFindings_CL",
+  "dcr": "dcr-noma-demo",
+  "mode": "synthetic-only",
+  "noma": {
+    "livePollingEnabled": false,
+    "note": "No Noma credentials are needed or used. Live collection is not implemented."
+  }
+}
