@@ -1,0 +1,403 @@
+{
+  "$schema": "https://schema.management.azure.com/schemas/2019-04-01/deploymentTemplate.json#",
+  "contentVersion": "1.0.0.0",
+  "metadata": {
+    "_generator": {
+      "name": "bicep",
+      "version": "0.37.4.10188",
+      "templateHash": "17696153060193695085"
+    }
+  },
+  "parameters": {
+    "workspaceName": {
+      "type": "string",
+      "minLength": 4,
+      "metadata": {
+        "description": "Existing Sentinel-enabled workspace in this resource group."
+      }
+    },
+    "location": {
+      "type": "string",
+      "metadata": {
+        "description": "Region of the existing workspace."
+      }
+    },
+    "clientId": {
+      "type": "string",
+      "metadata": {
+        "description": "Noma client ID. One Noma connection is supported per workspace in this reference."
+      }
+    },
+    "clientSecret": {
+      "type": "securestring",
+      "minLength": 1,
+      "metadata": {
+        "description": "Noma client secret. Supply through a secure parameter source, never a committed file."
+      }
+    },
+    "pollingEnabled": {
+      "type": "bool",
+      "defaultValue": false,
+      "metadata": {
+        "description": "Opt in to recurring live Noma API collection. False deploys infrastructure only."
+      }
+    }
+  },
+  "variables": {
+    "$fxv#0": {
+      "name": "NomaIssues_CL",
+      "apiVersion": "2025-02-01",
+      "type": "Microsoft.OperationalInsights/workspaces/tables",
+      "properties": {
+        "plan": "Analytics",
+        "retentionInDays": 30,
+        "totalRetentionInDays": 30,
+        "schema": {
+          "name": "NomaIssues_CL",
+          "columns": [
+            {
+              "name": "TimeGenerated",
+              "type": "datetime"
+            },
+            {
+              "name": "IssueId",
+              "type": "string"
+            },
+            {
+              "name": "Title",
+              "type": "string"
+            },
+            {
+              "name": "Severity",
+              "type": "string"
+            },
+            {
+              "name": "Status",
+              "type": "string"
+            },
+            {
+              "name": "SourceCreatedAt",
+              "type": "string"
+            },
+            {
+              "name": "CreatedTime",
+              "type": "datetime"
+            },
+            {
+              "name": "EnvironmentId",
+              "type": "string"
+            },
+            {
+              "name": "PolicyId",
+              "type": "string"
+            },
+            {
+              "name": "TargetResourceType",
+              "type": "string"
+            },
+            {
+              "name": "IssueUrl",
+              "type": "string"
+            }
+          ]
+        }
+      }
+    },
+    "$fxv#1": {
+      "name": "dcr-noma-issues",
+      "apiVersion": "2023-03-11",
+      "type": "Microsoft.Insights/dataCollectionRules",
+      "location": "{{location}}",
+      "properties": {
+        "dataCollectionEndpointId": "{{dataCollectionEndpointId}}",
+        "streamDeclarations": {
+          "Custom-NomaIssues": {
+            "columns": [
+              {
+                "name": "id",
+                "type": "string"
+              },
+              {
+                "name": "title",
+                "type": "string"
+              },
+              {
+                "name": "severity",
+                "type": "string"
+              },
+              {
+                "name": "status",
+                "type": "string"
+              },
+              {
+                "name": "createdAt",
+                "type": "string"
+              },
+              {
+                "name": "environmentId",
+                "type": "string"
+              },
+              {
+                "name": "policyId",
+                "type": "string"
+              },
+              {
+                "name": "targetResourceType",
+                "type": "string"
+              },
+              {
+                "name": "url",
+                "type": "string"
+              }
+            ]
+          }
+        },
+        "destinations": {
+          "logAnalytics": [
+            {
+              "name": "NomaWorkspace",
+              "workspaceResourceId": "{{workspaceResourceId}}"
+            }
+          ]
+        },
+        "dataFlows": [
+          {
+            "streams": [
+              "Custom-NomaIssues"
+            ],
+            "destinations": [
+              "NomaWorkspace"
+            ],
+            "transformKql": "source | project TimeGenerated = now(), IssueId = ['id'], Title = ['title'], Severity = ['severity'], Status = ['status'], SourceCreatedAt = ['createdAt'], CreatedTime = todatetime(replace_string(['createdAt'], ' +0000 UTC', 'Z')), EnvironmentId = ['environmentId'], PolicyId = ['policyId'], TargetResourceType = ['targetResourceType'], IssueUrl = ['url']",
+            "outputStream": "Custom-NomaIssues_CL"
+          }
+        ]
+      }
+    },
+    "$fxv#2": {
+      "name": "NomaIssuesDefinition",
+      "apiVersion": "2025-09-01",
+      "type": "Microsoft.SecurityInsights/dataConnectorDefinitions",
+      "location": "{{location}}",
+      "kind": "Customizable",
+      "properties": {
+        "connectorUiConfig": {
+          "id": "NomaIssuesDefinition",
+          "title": "Noma issues (CCF snapshot collector - development)",
+          "publisher": "Community development reference - Noma approval pending",
+          "descriptionMarkdown": "Collects actual Noma issue snapshots through the authenticated Noma GraphQL API using a CCF RestApiPoller. This development connector is separate from the synthetic demo. The verified issues API has no timestamp filter: every scheduled run retrieves all pages. Repeated issue IDs are expected; use the latest-observation query. Noma approval, Azure runtime qualification, and solution publication are separate release gates.",
+          "graphQueries": [
+            {
+              "metricName": "Issue observations received",
+              "legend": "Noma issue observations",
+              "baseQuery": "NomaIssues_CL"
+            }
+          ],
+          "dataTypes": [
+            {
+              "name": "NomaIssues_CL",
+              "lastDataReceivedQuery": "NomaIssues_CL\n| summarize Time = max(TimeGenerated)\n| where isnotempty(Time)"
+            }
+          ],
+          "connectivityCriteria": [
+            {
+              "type": "HasDataConnectors"
+            }
+          ],
+          "availability": {
+            "isPreview": true,
+            "status": 1
+          },
+          "permissions": {
+            "resourceProvider": [
+              {
+                "provider": "Microsoft.OperationalInsights/workspaces",
+                "providerDisplayName": "Workspace",
+                "permissionsDisplayText": "Workspace read and write permissions are required for deployment.",
+                "scope": "Workspace",
+                "requiredPermissions": {
+                  "read": true,
+                  "write": true
+                }
+              }
+            ],
+            "customs": [
+              {
+                "name": "Noma client credentials",
+                "description": "A Noma client ID and secret authorized to read issues are required. The collector exchanges them for a bearer token; do not paste a short-lived access token into the connector configuration."
+              }
+            ]
+          },
+          "instructionSteps": [
+            {
+              "title": "Deploy and manage the development CCF connection",
+              "instructions": [
+                {
+                  "type": "Markdown",
+                  "parameters": {
+                    "content": "Use Solutions/Noma/Deployment/azuredeploy.json from the reference PR with an approved existing workspace, clientId, and secure clientSecret. Deploy with pollingEnabled=true only after approving the Azure changes and recurring collection. This standalone reference is managed through ARM, not a packaged Content Hub Connect button. The poller is NomaIssues; removing that dataConnectors resource stops collection. No synthetic fixtures are sent through this connection."
+                  }
+                }
+              ]
+            },
+            {
+              "title": "Query the latest observed state",
+              "instructions": [
+                {
+                  "type": "Markdown",
+                  "parameters": {
+                    "content": "```kql\nNomaIssues_CL\n| where TimeGenerated > ago(2d)\n| summarize arg_max(TimeGenerated, *) by IssueId\n| project TimeGenerated, IssueId, Title, Severity, Status, EnvironmentId, CreatedTime\n```\nTimeGenerated is the observation time; CreatedTime is the source creation time. Absence from a later poll does not prove that an issue was deleted or resolved. An installed poller is not proof of successful collection: verify fresh rows and connector diagnostics."
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    "$fxv#3": [
+      {
+        "name": "NomaIssues",
+        "apiVersion": "2025-09-01",
+        "type": "Microsoft.SecurityInsights/dataConnectors",
+        "location": "{{location}}",
+        "kind": "RestApiPoller",
+        "properties": {
+          "connectorDefinitionName": "NomaIssuesDefinition",
+          "dataType": "NomaIssues_CL",
+          "auth": {
+            "type": "JwtToken",
+            "userName": {
+              "key": "clientId",
+              "value": "{{clientId}}"
+            },
+            "password": {
+              "key": "secret",
+              "value": "{{clientSecret}}"
+            },
+            "TokenEndpoint": "https://api.noma.security/auth",
+            "TokenEndpointHttpMethod": "POST",
+            "IsCredentialsInHeaders": false,
+            "IsJsonRequest": true,
+            "Headers": {
+              "Accept": "application/json",
+              "Content-Type": "application/json"
+            },
+            "JwtTokenJsonPath": "$.accessToken",
+            "RequestTimeoutInSeconds": 30
+          },
+          "request": {
+            "apiEndpoint": "https://api.noma.security/graphql/v1",
+            "httpMethod": "POST",
+            "rateLimitQPS": 1,
+            "paginatedCallsPerSecond": 1,
+            "queryWindowInMin": 60,
+            "retryCount": 3,
+            "timeoutInSeconds": 60,
+            "isPostPayloadJson": true,
+            "headers": {
+              "Accept": "application/json",
+              "Content-Type": "application/json"
+            },
+            "queryParametersTemplate": "{\"query\":\"query SentinelIssues($page: PaginationContextInput!) { issues { items(paginationContext: $page) { __typename edges { node { id title severity status createdAt environmentId policyId targetResourceType url } } pageInfo { endCursor hasNextPage } } } }\",\"variables\":{\"page\":{\"take\":10,\"cursor\":null}}}"
+          },
+          "paging": {
+            "pagingType": "NextPageToken",
+            "nextPageTokenJsonPath": "$.data.issues.items.pageInfo.endCursor",
+            "hasNextFlagJsonPath": "$.data.issues.items.pageInfo.hasNextPage",
+            "nextPageParaName": "$.variables.page.cursor",
+            "pagingInfoPlacement": "RequestBody"
+          },
+          "response": {
+            "eventsJsonPaths": [
+              "$.data.issues.items.edges[*].node"
+            ],
+            "format": "json",
+            "successStatusJsonPath": "$.data.issues.items.__typename",
+            "successStatusValue": "IssuesItemsResponse"
+          },
+          "dcrConfig": {
+            "dataCollectionEndpoint": "{{dataCollectionEndpoint}}",
+            "dataCollectionRuleImmutableId": "{{dataCollectionRuleImmutableId}}",
+            "streamName": "Custom-NomaIssues"
+          }
+        }
+      }
+    ],
+    "tableConfig": "[variables('$fxv#0')]",
+    "dcrConfig": "[variables('$fxv#1')]",
+    "definitionConfig": "[variables('$fxv#2')]",
+    "pollerConfig": "[variables('$fxv#3')[0]]"
+  },
+  "resources": [
+    {
+      "type": "Microsoft.OperationalInsights/workspaces/tables",
+      "apiVersion": "2025-02-01",
+      "name": "[format('{0}/{1}', parameters('workspaceName'), variables('tableConfig').name)]",
+      "properties": "[variables('tableConfig').properties]"
+    },
+    {
+      "type": "Microsoft.Insights/dataCollectionEndpoints",
+      "apiVersion": "2023-03-11",
+      "name": "dce-noma-issues",
+      "location": "[parameters('location')]",
+      "properties": {
+        "description": "Noma CCF issue snapshot ingestion endpoint.",
+        "networkAcls": {
+          "publicNetworkAccess": "Enabled"
+        }
+      }
+    },
+    {
+      "type": "Microsoft.Insights/dataCollectionRules",
+      "apiVersion": "2023-03-11",
+      "name": "[variables('dcrConfig').name]",
+      "location": "[parameters('location')]",
+      "properties": "[union(variables('dcrConfig').properties, createObject('dataCollectionEndpointId', resourceId('Microsoft.Insights/dataCollectionEndpoints', 'dce-noma-issues'), 'destinations', createObject('logAnalytics', createArray(createObject('name', 'NomaWorkspace', 'workspaceResourceId', resourceId('Microsoft.OperationalInsights/workspaces', parameters('workspaceName')))))))]",
+      "dependsOn": [
+        "[resourceId('Microsoft.Insights/dataCollectionEndpoints', 'dce-noma-issues')]",
+        "[resourceId('Microsoft.OperationalInsights/workspaces/tables', parameters('workspaceName'), variables('tableConfig').name)]"
+      ]
+    },
+    {
+      "type": "Microsoft.SecurityInsights/dataConnectorDefinitions",
+      "apiVersion": "2025-09-01",
+      "scope": "[format('Microsoft.OperationalInsights/workspaces/{0}', parameters('workspaceName'))]",
+      "name": "[variables('definitionConfig').name]",
+      "kind": "Customizable",
+      "properties": "[variables('definitionConfig').properties]"
+    },
+    {
+      "condition": "[parameters('pollingEnabled')]",
+      "type": "Microsoft.SecurityInsights/dataConnectors",
+      "apiVersion": "2025-09-01",
+      "scope": "[format('Microsoft.OperationalInsights/workspaces/{0}', parameters('workspaceName'))]",
+      "name": "[variables('pollerConfig').name]",
+      "kind": "RestApiPoller",
+      "properties": "[union(variables('pollerConfig').properties, createObject('auth', union(variables('pollerConfig').properties.auth, createObject('userName', createObject('key', 'clientId', 'value', parameters('clientId')), 'password', createObject('key', 'secret', 'value', parameters('clientSecret')))), 'dcrConfig', createObject('dataCollectionEndpoint', reference(resourceId('Microsoft.Insights/dataCollectionEndpoints', 'dce-noma-issues'), '2023-03-11').logsIngestion.endpoint, 'dataCollectionRuleImmutableId', reference(resourceId('Microsoft.Insights/dataCollectionRules', variables('dcrConfig').name), '2023-03-11').immutableId, 'streamName', 'Custom-NomaIssues')))]",
+      "dependsOn": [
+        "[extensionResourceId(resourceId('Microsoft.OperationalInsights/workspaces', parameters('workspaceName')), 'Microsoft.SecurityInsights/dataConnectorDefinitions', variables('definitionConfig').name)]",
+        "[resourceId('Microsoft.Insights/dataCollectionEndpoints', 'dce-noma-issues')]",
+        "[resourceId('Microsoft.Insights/dataCollectionRules', variables('dcrConfig').name)]"
+      ]
+    }
+  ],
+  "outputs": {
+    "tableName": {
+      "type": "string",
+      "value": "[variables('tableConfig').name]"
+    },
+    "dcrImmutableId": {
+      "type": "string",
+      "value": "[reference(resourceId('Microsoft.Insights/dataCollectionRules', variables('dcrConfig').name), '2023-03-11').immutableId]"
+    },
+    "logsIngestionEndpoint": {
+      "type": "string",
+      "value": "[reference(resourceId('Microsoft.Insights/dataCollectionEndpoints', 'dce-noma-issues'), '2023-03-11').logsIngestion.endpoint]"
+    },
+    "pollingRequested": {
+      "type": "bool",
+      "value": "[parameters('pollingEnabled')]"
+    }
+  }
+}

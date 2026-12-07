@@ -1,0 +1,40 @@
+{
+  "name": "dcr-noma-issues",
+  "apiVersion": "2023-03-11",
+  "type": "Microsoft.Insights/dataCollectionRules",
+  "location": "{{location}}",
+  "properties": {
+    "dataCollectionEndpointId": "{{dataCollectionEndpointId}}",
+    "streamDeclarations": {
+      "Custom-NomaIssues": {
+        "columns": [
+          {"name": "id", "type": "string"},
+          {"name": "title", "type": "string"},
+          {"name": "severity", "type": "string"},
+          {"name": "status", "type": "string"},
+          {"name": "createdAt", "type": "string"},
+          {"name": "environmentId", "type": "string"},
+          {"name": "policyId", "type": "string"},
+          {"name": "targetResourceType", "type": "string"},
+          {"name": "url", "type": "string"}
+        ]
+      }
+    },
+    "destinations": {
+      "logAnalytics": [
+        {
+          "name": "NomaWorkspace",
+          "workspaceResourceId": "{{workspaceResourceId}}"
+        }
+      ]
+    },
+    "dataFlows": [
+      {
+        "streams": ["Custom-NomaIssues"],
+        "destinations": ["NomaWorkspace"],
+        "transformKql": "source | project TimeGenerated = now(), IssueId = ['id'], Title = ['title'], Severity = ['severity'], Status = ['status'], SourceCreatedAt = ['createdAt'], CreatedTime = todatetime(replace_string(['createdAt'], ' +0000 UTC', 'Z')), EnvironmentId = ['environmentId'], PolicyId = ['policyId'], TargetResourceType = ['targetResourceType'], IssueUrl = ['url']",
+        "outputStream": "Custom-NomaIssues_CL"
+      }
+    ]
+  }
+}

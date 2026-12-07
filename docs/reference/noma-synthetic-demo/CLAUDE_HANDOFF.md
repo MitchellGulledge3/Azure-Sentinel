@@ -3,6 +3,14 @@
 Paste the prompt below into Claude Code in an authorized Azure-Sentinel checkout.
 Provide API access through an approved local secret mechanism, not in this prompt.
 
+**Implementation update:** actual CCF JSON and a standalone ARM deployment now
+exist under [`Solutions/Noma`](../../../Solutions/Noma/README.md). Read that
+directory first. The exact configured authentication and two-page request were
+tested against the demo API (12 issues); Azure CCF runtime ingestion is not yet
+qualified. Continue from that implementation rather than rebuilding from the
+synthetic demo. The verified original `issues` API supports snapshots, not
+timestamp-based incremental collection.
+
 ---
 
 You are helping Noma build a supported Noma Security integration for Microsoft
@@ -25,6 +33,14 @@ fork, not an upstream submission or an official Noma release. Use the branch/PR
 as reference, but base production work on an approved, up-to-date branch in a
 Noma-controlled fork; do not carry unrelated personal-fork changes upstream.
 
+Then read `Solutions/Noma/README.md`, its four CCF JSON source artifacts,
+`Deployment/main.bicep`, `Deployment/azuredeploy.json` and `Tests/probe_api.py`.
+Those files implement the subsequently verified source contract: JSON
+`clientId`/`secret` login at `/auth`, `accessToken` bearer use at `/graphql/v1`,
+`PaginationContextInput` with `take` and `cursor`, and traversal through
+`data.issues.items.edges[*].node` until `hasNextPage=false`. They deliberately
+contain no credentials. Runtime qualification and publishing metadata remain.
+
 The reference demonstrates manual synthetic ingestion through a Direct DCR into
 `NomaDemoFindings_CL`, plus a labeled connector definition and investigation
 queries. It does NOT implement Noma authentication, API calls, pagination,
@@ -39,9 +55,10 @@ where present) and current Microsoft connector guidance before editing.
 Noma AI-SPM uses GraphQL; do not assume REST or invent an OpenAPI definition.
 Authenticated documentation starts at https://docs.noma.security/api-documentation.
 
-Ask the Noma owner for these missing facts, then verify them with authorized
-requests. Do not guess fields, URLs, credentials, authentication headers, or
-server behavior:
+Use the verified development contract described above as the starting point.
+Confirm the supported production contract with Noma and obtain the remaining
+facts below, then verify them with authorized requests. Do not guess fields,
+URLs, credentials, authentication headers, or server behavior:
 
 - Supported product/event scope, exact endpoint, API version and tenant scope.
 - Authentication/token issuance, required permissions, expiry and rotation.

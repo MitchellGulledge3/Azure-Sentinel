@@ -1,0 +1,78 @@
+{
+  "name": "NomaIssuesDefinition",
+  "apiVersion": "2025-09-01",
+  "type": "Microsoft.SecurityInsights/dataConnectorDefinitions",
+  "location": "{{location}}",
+  "kind": "Customizable",
+  "properties": {
+    "connectorUiConfig": {
+      "id": "NomaIssuesDefinition",
+      "title": "Noma issues (CCF snapshot collector - development)",
+      "publisher": "Community development reference - Noma approval pending",
+      "descriptionMarkdown": "Collects actual Noma issue snapshots through the authenticated Noma GraphQL API using a CCF RestApiPoller. This development connector is separate from the synthetic demo. The verified issues API has no timestamp filter: every scheduled run retrieves all pages. Repeated issue IDs are expected; use the latest-observation query. Noma approval, Azure runtime qualification, and solution publication are separate release gates.",
+      "graphQueries": [
+        {
+          "metricName": "Issue observations received",
+          "legend": "Noma issue observations",
+          "baseQuery": "NomaIssues_CL"
+        }
+      ],
+      "dataTypes": [
+        {
+          "name": "NomaIssues_CL",
+          "lastDataReceivedQuery": "NomaIssues_CL\n| summarize Time = max(TimeGenerated)\n| where isnotempty(Time)"
+        }
+      ],
+      "connectivityCriteria": [
+        {
+          "type": "HasDataConnectors"
+        }
+      ],
+      "availability": {
+        "isPreview": true,
+        "status": 1
+      },
+      "permissions": {
+        "resourceProvider": [
+          {
+            "provider": "Microsoft.OperationalInsights/workspaces",
+            "providerDisplayName": "Workspace",
+            "permissionsDisplayText": "Workspace read and write permissions are required for deployment.",
+            "scope": "Workspace",
+            "requiredPermissions": {"read": true, "write": true}
+          }
+        ],
+        "customs": [
+          {
+            "name": "Noma client credentials",
+            "description": "A Noma client ID and secret authorized to read issues are required. The collector exchanges them for a bearer token; do not paste a short-lived access token into the connector configuration."
+          }
+        ]
+      },
+      "instructionSteps": [
+        {
+          "title": "Deploy and manage the development CCF connection",
+          "instructions": [
+            {
+              "type": "Markdown",
+              "parameters": {
+                "content": "Use Solutions/Noma/Deployment/azuredeploy.json from the reference PR with an approved existing workspace, clientId, and secure clientSecret. Deploy with pollingEnabled=true only after approving the Azure changes and recurring collection. This standalone reference is managed through ARM, not a packaged Content Hub Connect button. The poller is NomaIssues; removing that dataConnectors resource stops collection. No synthetic fixtures are sent through this connection."
+              }
+            }
+          ]
+        },
+        {
+          "title": "Query the latest observed state",
+          "instructions": [
+            {
+              "type": "Markdown",
+              "parameters": {
+                "content": "```kql\nNomaIssues_CL\n| where TimeGenerated > ago(2d)\n| summarize arg_max(TimeGenerated, *) by IssueId\n| project TimeGenerated, IssueId, Title, Severity, Status, EnvironmentId, CreatedTime\n```\nTimeGenerated is the observation time; CreatedTime is the source creation time. Absence from a later poll does not prove that an issue was deleted or resolved. An installed poller is not proof of successful collection: verify fresh rows and connector diagnostics."
+              }
+            }
+          ]
+        }
+      ]
+    }
+  }
+}

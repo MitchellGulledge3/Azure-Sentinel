@@ -1,0 +1,69 @@
+[
+  {
+    "name": "NomaIssues",
+    "apiVersion": "2025-09-01",
+    "type": "Microsoft.SecurityInsights/dataConnectors",
+    "location": "{{location}}",
+    "kind": "RestApiPoller",
+    "properties": {
+      "connectorDefinitionName": "NomaIssuesDefinition",
+      "dataType": "NomaIssues_CL",
+      "auth": {
+        "type": "JwtToken",
+        "userName": {
+          "key": "clientId",
+          "value": "{{clientId}}"
+        },
+        "password": {
+          "key": "secret",
+          "value": "{{clientSecret}}"
+        },
+        "TokenEndpoint": "https://api.noma.security/auth",
+        "TokenEndpointHttpMethod": "POST",
+        "IsCredentialsInHeaders": false,
+        "IsJsonRequest": true,
+        "Headers": {
+          "Accept": "application/json",
+          "Content-Type": "application/json"
+        },
+        "JwtTokenJsonPath": "$.accessToken",
+        "RequestTimeoutInSeconds": 30
+      },
+      "request": {
+        "apiEndpoint": "https://api.noma.security/graphql/v1",
+        "httpMethod": "POST",
+        "rateLimitQPS": 1,
+        "paginatedCallsPerSecond": 1,
+        "queryWindowInMin": 60,
+        "retryCount": 3,
+        "timeoutInSeconds": 60,
+        "isPostPayloadJson": true,
+        "headers": {
+          "Accept": "application/json",
+          "Content-Type": "application/json"
+        },
+        "queryParametersTemplate": "{\"query\":\"query SentinelIssues($page: PaginationContextInput!) { issues { items(paginationContext: $page) { __typename edges { node { id title severity status createdAt environmentId policyId targetResourceType url } } pageInfo { endCursor hasNextPage } } } }\",\"variables\":{\"page\":{\"take\":10,\"cursor\":null}}}"
+      },
+      "paging": {
+        "pagingType": "NextPageToken",
+        "nextPageTokenJsonPath": "$.data.issues.items.pageInfo.endCursor",
+        "hasNextFlagJsonPath": "$.data.issues.items.pageInfo.hasNextPage",
+        "nextPageParaName": "$.variables.page.cursor",
+        "pagingInfoPlacement": "RequestBody"
+      },
+      "response": {
+        "eventsJsonPaths": [
+          "$.data.issues.items.edges[*].node"
+        ],
+        "format": "json",
+        "successStatusJsonPath": "$.data.issues.items.__typename",
+        "successStatusValue": "IssuesItemsResponse"
+      },
+      "dcrConfig": {
+        "dataCollectionEndpoint": "{{dataCollectionEndpoint}}",
+        "dataCollectionRuleImmutableId": "{{dataCollectionRuleImmutableId}}",
+        "streamName": "Custom-NomaIssues"
+      }
+    }
+  }
+]

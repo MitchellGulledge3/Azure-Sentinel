@@ -1,0 +1,18 @@
+// Latest observed state. Repeated IDs across snapshots are intentional.
+NomaIssues_CL
+| where TimeGenerated > ago(2d)
+| summarize arg_max(TimeGenerated, *) by IssueId
+| project TimeGenerated, IssueId, Title, Severity, Status, EnvironmentId, CreatedTime, IssueUrl
+| order by TimeGenerated desc
+
+// Current severity distribution, not total observations across repeated polls.
+NomaIssues_CL
+| where TimeGenerated > ago(2d)
+| summarize arg_max(TimeGenerated, *) by IssueId
+| summarize Issues=count() by Severity, Status
+
+// Receipt and source timestamp parsing health. This is not a snapshot-completion check.
+NomaIssues_CL
+| where TimeGenerated > ago(2d)
+| summarize Observations=count(), DistinctIssues=dcount(IssueId),
+    LastObserved=max(TimeGenerated), UnparsedSourceTimes=countif(isnull(CreatedTime))

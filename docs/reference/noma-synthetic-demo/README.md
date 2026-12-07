@@ -4,6 +4,11 @@
 Content Hub package.** No Noma request is made. All findings and field mappings
 are invented examples, not an asserted Noma API contract.
 
+For the subsequent **actual CCF connector implementation**, see
+[`Solutions/Noma`](../../../Solutions/Noma/README.md). Its request/auth/pagination
+were exercised against the Noma demo API. Azure CCF runtime ingestion remains a
+separate qualification gate; this directory remains synthetic-only.
+
 Use this to demonstrate the Sentinel ingestion and investigation experience,
 then give [CLAUDE_HANDOFF.md](CLAUDE_HANDOFF.md) to Noma's implementer to build,
 test, and prepare the real integration for submission.
