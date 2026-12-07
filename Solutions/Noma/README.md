@@ -3,8 +3,11 @@
 This directory contains an **actual CCF `RestApiPoller` configuration**, not the
 manual synthetic ingestion demo. Its authentication, query, selected fields and
 two-page traversal were exercised against an authorized Noma demo tenant on
-2026-12-07. The exact configured request returned 12 issues: 5 HIGH and 7 MEDIUM.
-This proves the source API contract, **not deployment or ingestion by Azure CCF**.
+2026-12-07. The same configuration was deployed to an approved Sentinel lab.
+**Azure CCF itself ingested all 12 issues: 5 HIGH and 7 MEDIUM.** Exact IDs,
+all nine mapped source fields, and all parsed timestamps matched the live API.
+No manual ingestion was used. This is initial end-to-end verification, not
+full production runtime qualification or solution certification.
 
 The independent synthetic demo remains under
 [`docs/reference/noma-synthetic-demo`](../../docs/reference/noma-synthetic-demo/README.md).
@@ -64,6 +67,10 @@ rejects **any** GraphQL `errors`, including partial data. CCF's behavior for
 partial-data errors must be qualified separately: the success marker alone is
 not a generic top-level `errors` validator. Do not release this configuration
 until that failure mode and retry/checkpoint behavior have been demonstrated.
+
+Initial Azure execution also verified traversal beyond the first ten-record
+page: all twelve source IDs arrived. The three investigation queries returned
+twelve latest-state rows, two severity groups, and zero unparsed source times.
 
 Rate settings are deliberately conservative (one initial/paginated request per
 second), not a claim about Noma's contractual rate limit. Three CCF retries are
@@ -145,15 +152,19 @@ a standalone ARM template as solution certification.
 
 Current checks: seven contract-probe tests pass; the exact live request
 completes both pages; Bicep emits the ARM JSON with BCP081 warnings for local
-SecurityInsights type metadata. Server-side ARM validation succeeded. A
-read-only what-if showed five creates, no modifications or deletions; nothing
-was deployed. The exact mapping query, including Noma timestamp parsing, was
-executed successfully in Log Analytics against a fixture. The canonical validation-only command was
-attempted and exited 2 before running checks because `Solutions/Noma/Data` is
+SecurityInsights type metadata. Server-side ARM validation succeeded. Before
+deployment, read-only what-if showed five creates, no modifications or deletions.
+The approved incremental deployment then succeeded and live CCF ingestion was
+verified at 2026-12-07 18:04 UTC. The ingestion transform uses the supported
+`replace()` function; `replace_string()` works in normal queries but was
+rejected by the DCR transformation engine during the first deployment attempt.
+Checkov ran in isolation but produced no applicable-check report for these
+resource types, so it is not security assurance. The canonical validation-only
+command was attempted and exited 2 before running checks because `Solutions/Noma/Data` is
 absent. No full validation report or certification pass exists. Publishing
 metadata must be supplied and the canonical suite rerun.
 
-Remaining acceptance gates are Azure deployment and live CCF ingestion,
-runtime token expiry/retry/paging/error behavior, production volume and schema
+Remaining acceptance gates are repeated-poll updates and recovery,
+runtime token expiry/retry/error behavior, production volume and schema
 review, Noma support/publisher approval, canonical solution packaging/validation,
 and explicit authorization before an upstream PR or publication.

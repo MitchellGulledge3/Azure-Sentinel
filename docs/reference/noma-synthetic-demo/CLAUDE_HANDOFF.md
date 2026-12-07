@@ -6,8 +6,9 @@ Provide API access through an approved local secret mechanism, not in this promp
 **Implementation update:** actual CCF JSON and a standalone ARM deployment now
 exist under [`Solutions/Noma`](../../../Solutions/Noma/README.md). Read that
 directory first. The exact configured authentication and two-page request were
-tested against the demo API (12 issues); Azure CCF runtime ingestion is not yet
-qualified. Continue from that implementation rather than rebuilding from the
+tested against the demo API, and Azure CCF itself ingested all 12 issue IDs with
+matching fields and timestamps. Production expiry/retry/error qualification and
+publication remain. Continue from that implementation rather than rebuilding from the
 synthetic demo. The verified original `issues` API supports snapshots, not
 timestamp-based incremental collection.
 
@@ -39,9 +40,10 @@ Those files implement the subsequently verified source contract: JSON
 `clientId`/`secret` login at `/auth`, `accessToken` bearer use at `/graphql/v1`,
 `PaginationContextInput` with `take` and `cursor`, and traversal through
 `data.issues.items.edges[*].node` until `hasNextPage=false`. They deliberately
-contain no credentials. Runtime qualification and publishing metadata remain.
+contain no credentials. Initial all-page Azure CCF ingestion is verified;
+production runtime qualification and publishing metadata remain.
 
-The reference demonstrates manual synthetic ingestion through a Direct DCR into
+The separate synthetic reference demonstrates manual ingestion through a Direct DCR into
 `NomaDemoFindings_CL`, plus a labeled connector definition and investigation
 queries. It does NOT implement Noma authentication, API calls, pagination,
 incremental collection, a scheduled collector, a live CCF instance, or a

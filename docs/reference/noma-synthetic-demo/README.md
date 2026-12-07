@@ -6,8 +6,10 @@ are invented examples, not an asserted Noma API contract.
 
 For the subsequent **actual CCF connector implementation**, see
 [`Solutions/Noma`](../../../Solutions/Noma/README.md). Its request/auth/pagination
-were exercised against the Noma demo API. Azure CCF runtime ingestion remains a
-separate qualification gate; this directory remains synthetic-only.
+were exercised against the Noma demo API, and Azure CCF itself ingested all
+twelve live issues with matching fields and timestamps in an approved lab.
+Production recovery/expiry/error qualification and publication remain separate
+gates; this directory remains synthetic-only.
 
 Use this to demonstrate the Sentinel ingestion and investigation experience,
 then give [CLAUDE_HANDOFF.md](CLAUDE_HANDOFF.md) to Noma's implementer to build,

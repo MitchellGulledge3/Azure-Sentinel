@@ -5,7 +5,7 @@
     "_generator": {
       "name": "bicep",
       "version": "0.37.4.10188",
-      "templateHash": "17696153060193695085"
+      "templateHash": "16192156974250563587"
     }
   },
   "parameters": {
@@ -168,7 +168,7 @@
             "destinations": [
               "NomaWorkspace"
             ],
-            "transformKql": "source | project TimeGenerated = now(), IssueId = ['id'], Title = ['title'], Severity = ['severity'], Status = ['status'], SourceCreatedAt = ['createdAt'], CreatedTime = todatetime(replace_string(['createdAt'], ' +0000 UTC', 'Z')), EnvironmentId = ['environmentId'], PolicyId = ['policyId'], TargetResourceType = ['targetResourceType'], IssueUrl = ['url']",
+            "transformKql": "source | project TimeGenerated = now(), IssueId = ['id'], Title = ['title'], Severity = ['severity'], Status = ['status'], SourceCreatedAt = ['createdAt'], CreatedTime = todatetime(replace(' [+]0000 UTC$', 'Z', ['createdAt'])), EnvironmentId = ['environmentId'], PolicyId = ['policyId'], TargetResourceType = ['targetResourceType'], IssueUrl = ['url']",
             "outputStream": "Custom-NomaIssues_CL"
           }
         ]
