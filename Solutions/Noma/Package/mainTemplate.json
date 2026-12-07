@@ -1,0 +1,822 @@
+{
+  "$schema": "https://schema.management.azure.com/schemas/2019-04-01/deploymentTemplate.json#",
+  "contentVersion": "1.0.0.0",
+  "metadata": {
+    "author": "Noma Security - PLACEHOLDER@noma.invalid",
+    "comments": "Solution template for Noma"
+  },
+  "parameters": {
+    "location": {
+      "type": "string",
+      "minLength": 1,
+      "defaultValue": "[resourceGroup().location]",
+      "metadata": {
+        "description": "Not used, but needed to pass arm-ttk test `Location-Should-Not-Be-Hardcoded`.  We instead use the `workspace-location` which is derived from the LA workspace"
+      }
+    },
+    "workspace-location": {
+      "type": "string",
+      "defaultValue": "",
+      "metadata": {
+        "description": "[concat('Region to deploy solution resources -- separate from location selection',parameters('location'))]"
+      }
+    },
+    "workspace": {
+      "defaultValue": "",
+      "type": "string",
+      "metadata": {
+        "description": "Workspace name for Log Analytics where Microsoft Sentinel is setup"
+      }
+    },
+    "resourceGroupName": {
+      "type": "string",
+      "defaultValue": "[resourceGroup().name]",
+      "metadata": {
+        "description": "resource group name where Microsoft Sentinel is setup"
+      }
+    },
+    "subscription": {
+      "type": "string",
+      "defaultValue": "[last(split(subscription().id, '/'))]",
+      "metadata": {
+        "description": "subscription id where Microsoft Sentinel is setup"
+      }
+    }
+  },
+  "variables": {
+    "email": "PLACEHOLDER@noma.invalid",
+    "_email": "[variables('email')]",
+    "_solutionName": "Noma",
+    "_solutionVersion": "3.1.4",
+    "solutionId": "noma-security-placeholder.azure-sentinel-solution-noma-placeholder",
+    "_solutionId": "[variables('solutionId')]",
+    "workspaceResourceId": "[resourceId('microsoft.OperationalInsights/Workspaces', parameters('workspace'))]",
+    "dataConnectorCCPVersion": "3.1.4",
+    "_dataConnectorContentIdConnectorDefinition1": "NomaIssuesDefinition",
+    "dataConnectorTemplateNameConnectorDefinition1": "[concat(parameters('workspace'),'-dc-',uniquestring(variables('_dataConnectorContentIdConnectorDefinition1')))]",
+    "_dataConnectorContentIdConnections1": "NomaIssuesDefinitionConnections",
+    "dataConnectorTemplateNameConnections1": "[concat(parameters('workspace'),'-dc-',uniquestring(variables('_dataConnectorContentIdConnections1')))]",
+    "dataCollectionEndpointId1": "[concat('/subscriptions/',parameters('subscription'),'/resourceGroups/',parameters('resourceGroupName'),'/providers/Microsoft.Insights/dataCollectionEndpoints/',parameters('workspace'))]",
+    "blanks": "[replace('b', 'b', '')]",
+    "_solutioncontentProductId": "[concat(take(variables('_solutionId'),50),'-','sl','-', uniqueString(concat(variables('_solutionId'),'-','Solution','-',variables('_solutionId'),'-', variables('_solutionVersion'))))]"
+  },
+  "resources": [
+    {
+      "type": "Microsoft.OperationalInsights/workspaces/providers/contentTemplates",
+      "apiVersion": "2023-04-01-preview",
+      "name": "[concat(parameters('workspace'),'/Microsoft.SecurityInsights/', variables('dataConnectorTemplateNameConnectorDefinition1'), variables('dataConnectorCCPVersion'))]",
+      "location": "[parameters('workspace-location')]",
+      "dependsOn": [
+        "[extensionResourceId(resourceId('Microsoft.OperationalInsights/workspaces', parameters('workspace')), 'Microsoft.SecurityInsights/contentPackages', variables('_solutionId'))]"
+      ],
+      "properties": {
+        "contentId": "[variables('_dataConnectorContentIdConnectorDefinition1')]",
+        "displayName": "Noma Security Issues (via Codeless Connector Framework)",
+        "contentKind": "DataConnector",
+        "mainTemplate": {
+          "$schema": "https://schema.management.azure.com/schemas/2019-04-01/deploymentTemplate.json#",
+          "contentVersion": "[variables('dataConnectorCCPVersion')]",
+          "parameters": {},
+          "variables": {},
+          "resources": [
+            {
+              "name": "[concat(parameters('workspace'),'/Microsoft.SecurityInsights/',variables('_dataConnectorContentIdConnectorDefinition1'))]",
+              "apiVersion": "2022-09-01-preview",
+              "type": "Microsoft.OperationalInsights/workspaces/providers/dataConnectorDefinitions",
+              "location": "[parameters('workspace-location')]",
+              "kind": "Customizable",
+              "properties": {
+                "connectorUiConfig": {
+                  "id": "NomaIssuesDefinition",
+                  "title": "Noma Security Issues (via Codeless Connector Framework)",
+                  "publisher": "PLACEHOLDER - Noma Security",
+                  "descriptionMarkdown": "The Noma Security Codeless Connector Framework data connector collects issue snapshots from the authenticated Noma GraphQL API into Microsoft Sentinel. The verified demo API does not expose a timestamp filter, so every poll retrieves all issue pages. Repeated issue IDs are expected; use the latest-observation pattern when analyzing snapshots. Partner publisher, support and offer metadata are placeholders until Noma approves the production package.",
+                  "graphQueriesTableName": "NomaIssues_CL",
+                  "graphQueries": [
+                    {
+                      "metricName": "Issue observations received",
+                      "legend": "Noma issue observations",
+                      "baseQuery": "{{graphQueriesTableName}}"
+                    }
+                  ],
+                  "sampleQueries": [
+                    {
+                      "description": "Latest Noma issue observations",
+                      "query": "{{graphQueriesTableName}}\n| summarize arg_max(TimeGenerated, *) by IssueId\n| project TimeGenerated, IssueId, Title, Severity, Status, EnvironmentId, CreatedTime\n| order by TimeGenerated desc"
+                    },
+                    {
+                      "description": "Noma issue severity and status summary",
+                      "query": "{{graphQueriesTableName}}\n| summarize arg_max(TimeGenerated, *) by IssueId\n| summarize Issues=count() by Severity, Status"
+                    }
+                  ],
+                  "dataTypes": [
+                    {
+                      "name": "{{graphQueriesTableName}}",
+                      "lastDataReceivedQuery": "{{graphQueriesTableName}}\n| summarize Time = max(TimeGenerated)\n| where isnotempty(Time)"
+                    }
+                  ],
+                  "connectivityCriteria": [
+                    {
+                      "type": "HasDataConnectors"
+                    }
+                  ],
+                  "availability": {
+                    "isPreview": true,
+                    "status": 1
+                  },
+                  "permissions": {
+                    "resourceProvider": [
+                      {
+                        "provider": "Microsoft.OperationalInsights/workspaces",
+                        "providerDisplayName": "Workspace",
+                        "permissionsDisplayText": "Workspace read and write permissions are required.",
+                        "scope": "Workspace",
+                        "requiredPermissions": {
+                          "read": true,
+                          "write": true,
+                          "delete": true
+                        }
+                      }
+                    ],
+                    "customs": [
+                      {
+                        "name": "Noma client credentials",
+                        "description": "A Noma client ID and secret authorized to read issues are required. The collector exchanges them for a bearer token; do not paste a short-lived access token into the connector configuration."
+                      }
+                    ]
+                  },
+                  "instructionSteps": [
+                    {
+                      "title": "Connect Noma Security Issues to Microsoft Sentinel",
+                      "description": "Provide a Noma API client ID and secret with issue read permission.",
+                      "instructions": [
+                        {
+                          "type": "DataConnectorsGrid",
+                          "parameters": {
+                            "mapping": [
+                              {
+                                "columnName": "Noma client ID",
+                                "columnValue": "properties.addOnAttributes.clientId"
+                              },
+                              {
+                                "columnName": "Data type",
+                                "columnValue": "properties.dataType"
+                              }
+                            ],
+                            "menuItems": [
+                              "DeleteConnector"
+                            ]
+                          }
+                        },
+                        {
+                          "type": "ContextPane",
+                          "parameters": {
+                            "isPrimary": true,
+                            "label": "Add Connection",
+                            "title": "Configure Noma Security API Connection",
+                            "subtitle": "Connect Noma issue snapshots to Microsoft Sentinel",
+                            "contextPaneType": "DataConnectorsContextPane",
+                            "instructionSteps": [
+                              {
+                                "instructions": [
+                                  {
+                                    "type": "Textbox",
+                                    "parameters": {
+                                      "label": "Noma client ID",
+                                      "placeholder": "Noma API client ID",
+                                      "type": "text",
+                                      "name": "clientId",
+                                      "validations": {
+                                        "required": true
+                                      }
+                                    }
+                                  },
+                                  {
+                                    "type": "Textbox",
+                                    "parameters": {
+                                      "label": "Noma client secret",
+                                      "placeholder": "Noma API client secret",
+                                      "type": "password",
+                                      "name": "clientSecret",
+                                      "validations": {
+                                        "required": true
+                                      }
+                                    }
+                                  },
+                                  {
+                                    "parameters": {
+                                      "label": "toggle",
+                                      "name": "toggle"
+                                    },
+                                    "type": "ConnectionToggleButton"
+                                  }
+                                ]
+                              }
+                            ]
+                          }
+                        }
+                      ]
+                    },
+                    {
+                      "title": "Query the latest observed state",
+                      "instructions": [
+                        {
+                          "type": "Markdown",
+                          "parameters": {
+                            "content": "```kql\nNomaIssues_CL\n| where TimeGenerated > ago(2d)\n| summarize arg_max(TimeGenerated, *) by IssueId\n| project TimeGenerated, IssueId, Title, Severity, Status, EnvironmentId, CreatedTime\n```\nTimeGenerated is the observation time; CreatedTime is the source creation time. Absence from a later poll does not prove that an issue was deleted or resolved. An installed poller is not proof of successful collection: verify fresh rows and connector diagnostics."
+                          }
+                        }
+                      ]
+                    }
+                  ]
+                }
+              }
+            },
+            {
+              "name": "[concat(parameters('workspace'),'/Microsoft.SecurityInsights/',concat('DataConnector-', variables('_dataConnectorContentIdConnectorDefinition1')))]",
+              "apiVersion": "2022-01-01-preview",
+              "type": "Microsoft.OperationalInsights/workspaces/providers/metadata",
+              "properties": {
+                "parentId": "[extensionResourceId(resourceId('Microsoft.OperationalInsights/workspaces', parameters('workspace')), 'Microsoft.SecurityInsights/dataConnectorDefinitions', variables('_dataConnectorContentIdConnectorDefinition1'))]",
+                "contentId": "[variables('_dataConnectorContentIdConnectorDefinition1')]",
+                "kind": "DataConnector",
+                "version": "[variables('dataConnectorCCPVersion')]",
+                "source": {
+                  "sourceId": "[variables('_solutionId')]",
+                  "name": "[variables('_solutionName')]",
+                  "kind": "Solution"
+                },
+                "author": {
+                  "name": "Noma Security",
+                  "email": "[variables('_email')]"
+                },
+                "support": {
+                  "name": "Noma Security (PLACEHOLDER)",
+                  "email": "placeholder@noma.invalid",
+                  "tier": "Partner",
+                  "link": "https://docs.noma.security"
+                },
+                "dependencies": {
+                  "criteria": [
+                    {
+                      "version": "[variables('dataConnectorCCPVersion')]",
+                      "contentId": "[variables('_dataConnectorContentIdConnections1')]",
+                      "kind": "ResourcesDataConnector"
+                    }
+                  ]
+                }
+              }
+            },
+            {
+              "name": "dcr-noma-issues",
+              "apiVersion": "2022-06-01",
+              "type": "Microsoft.Insights/dataCollectionRules",
+              "location": "[parameters('workspace-location')]",
+              "kind": "[variables('blanks')]",
+              "properties": {
+                "dataCollectionEndpointId": "[variables('dataCollectionEndpointId1')]",
+                "streamDeclarations": {
+                  "Custom-NomaIssues": {
+                    "columns": [
+                      {
+                        "name": "id",
+                        "type": "string"
+                      },
+                      {
+                        "name": "title",
+                        "type": "string"
+                      },
+                      {
+                        "name": "severity",
+                        "type": "string"
+                      },
+                      {
+                        "name": "status",
+                        "type": "string"
+                      },
+                      {
+                        "name": "createdAt",
+                        "type": "string"
+                      },
+                      {
+                        "name": "environmentId",
+                        "type": "string"
+                      },
+                      {
+                        "name": "policyId",
+                        "type": "string"
+                      },
+                      {
+                        "name": "targetResourceType",
+                        "type": "string"
+                      },
+                      {
+                        "name": "url",
+                        "type": "string"
+                      }
+                    ]
+                  }
+                },
+                "destinations": {
+                  "logAnalytics": [
+                    {
+                      "name": "NomaWorkspace",
+                      "workspaceResourceId": "[variables('workspaceResourceId')]"
+                    }
+                  ]
+                },
+                "dataFlows": [
+                  {
+                    "streams": [
+                      "Custom-NomaIssues"
+                    ],
+                    "destinations": [
+                      "NomaWorkspace"
+                    ],
+                    "transformKql": "source | project TimeGenerated = now(), IssueId = ['id'], Title = ['title'], Severity = ['severity'], Status = ['status'], SourceCreatedAt = ['createdAt'], CreatedTime = todatetime(replace(' [+]0000 UTC$', 'Z', ['createdAt'])), EnvironmentId = ['environmentId'], PolicyId = ['policyId'], TargetResourceType = ['targetResourceType'], IssueUrl = ['url']",
+                    "outputStream": "Custom-NomaIssues_CL"
+                  }
+                ]
+              }
+            },
+            {
+              "name": "NomaIssues_CL",
+              "apiVersion": "2022-10-01",
+              "type": "Microsoft.OperationalInsights/workspaces/tables",
+              "location": "[parameters('workspace-location')]",
+              "kind": null,
+              "properties": {
+                "plan": "Analytics",
+                "retentionInDays": 30,
+                "totalRetentionInDays": 30,
+                "schema": {
+                  "name": "NomaIssues_CL",
+                  "columns": [
+                    {
+                      "name": "TimeGenerated",
+                      "type": "datetime"
+                    },
+                    {
+                      "name": "IssueId",
+                      "type": "string"
+                    },
+                    {
+                      "name": "Title",
+                      "type": "string"
+                    },
+                    {
+                      "name": "Severity",
+                      "type": "string"
+                    },
+                    {
+                      "name": "Status",
+                      "type": "string"
+                    },
+                    {
+                      "name": "SourceCreatedAt",
+                      "type": "string"
+                    },
+                    {
+                      "name": "CreatedTime",
+                      "type": "datetime"
+                    },
+                    {
+                      "name": "EnvironmentId",
+                      "type": "string"
+                    },
+                    {
+                      "name": "PolicyId",
+                      "type": "string"
+                    },
+                    {
+                      "name": "TargetResourceType",
+                      "type": "string"
+                    },
+                    {
+                      "name": "IssueUrl",
+                      "type": "string"
+                    }
+                  ]
+                }
+              }
+            }
+          ]
+        },
+        "packageKind": "Solution",
+        "packageVersion": "[variables('_solutionVersion')]",
+        "packageName": "[variables('_solutionName')]",
+        "contentProductId": "[concat(take(variables('_solutionId'), 50),'-','dc','-', uniqueString(concat(variables('_solutionId'),'-','DataConnector','-',variables('_dataConnectorContentIdConnectorDefinition1'),'-', variables('dataConnectorCCPVersion'))))]",
+        "packageId": "[variables('_solutionId')]",
+        "contentSchemaVersion": "3.0.0",
+        "version": "[variables('dataConnectorCCPVersion')]"
+      }
+    },
+    {
+      "name": "[concat(parameters('workspace'),'/Microsoft.SecurityInsights/',variables('_dataConnectorContentIdConnectorDefinition1'))]",
+      "apiVersion": "2022-09-01-preview",
+      "type": "Microsoft.OperationalInsights/workspaces/providers/dataConnectorDefinitions",
+      "location": "[parameters('workspace-location')]",
+      "kind": "Customizable",
+      "properties": {
+        "connectorUiConfig": {
+          "id": "NomaIssuesDefinition",
+          "title": "Noma Security Issues (via Codeless Connector Framework)",
+          "publisher": "PLACEHOLDER - Noma Security",
+          "descriptionMarkdown": "The Noma Security Codeless Connector Framework data connector collects issue snapshots from the authenticated Noma GraphQL API into Microsoft Sentinel. The verified demo API does not expose a timestamp filter, so every poll retrieves all issue pages. Repeated issue IDs are expected; use the latest-observation pattern when analyzing snapshots. Partner publisher, support and offer metadata are placeholders until Noma approves the production package.",
+          "graphQueriesTableName": "NomaIssues_CL",
+          "graphQueries": [
+            {
+              "metricName": "Issue observations received",
+              "legend": "Noma issue observations",
+              "baseQuery": "{{graphQueriesTableName}}"
+            }
+          ],
+          "sampleQueries": [
+            {
+              "description": "Latest Noma issue observations",
+              "query": "{{graphQueriesTableName}}\n| summarize arg_max(TimeGenerated, *) by IssueId\n| project TimeGenerated, IssueId, Title, Severity, Status, EnvironmentId, CreatedTime\n| order by TimeGenerated desc"
+            },
+            {
+              "description": "Noma issue severity and status summary",
+              "query": "{{graphQueriesTableName}}\n| summarize arg_max(TimeGenerated, *) by IssueId\n| summarize Issues=count() by Severity, Status"
+            }
+          ],
+          "dataTypes": [
+            {
+              "name": "{{graphQueriesTableName}}",
+              "lastDataReceivedQuery": "{{graphQueriesTableName}}\n| summarize Time = max(TimeGenerated)\n| where isnotempty(Time)"
+            }
+          ],
+          "connectivityCriteria": [
+            {
+              "type": "HasDataConnectors"
+            }
+          ],
+          "availability": {
+            "isPreview": true,
+            "status": 1
+          },
+          "permissions": {
+            "resourceProvider": [
+              {
+                "provider": "Microsoft.OperationalInsights/workspaces",
+                "providerDisplayName": "Workspace",
+                "permissionsDisplayText": "Workspace read and write permissions are required.",
+                "scope": "Workspace",
+                "requiredPermissions": {
+                  "read": true,
+                  "write": true,
+                  "delete": true
+                }
+              }
+            ],
+            "customs": [
+              {
+                "name": "Noma client credentials",
+                "description": "A Noma client ID and secret authorized to read issues are required. The collector exchanges them for a bearer token; do not paste a short-lived access token into the connector configuration."
+              }
+            ]
+          },
+          "instructionSteps": [
+            {
+              "title": "Connect Noma Security Issues to Microsoft Sentinel",
+              "description": "Provide a Noma API client ID and secret with issue read permission.",
+              "instructions": [
+                {
+                  "type": "DataConnectorsGrid",
+                  "parameters": {
+                    "mapping": [
+                      {
+                        "columnName": "Noma client ID",
+                        "columnValue": "properties.addOnAttributes.clientId"
+                      },
+                      {
+                        "columnName": "Data type",
+                        "columnValue": "properties.dataType"
+                      }
+                    ],
+                    "menuItems": [
+                      "DeleteConnector"
+                    ]
+                  }
+                },
+                {
+                  "type": "ContextPane",
+                  "parameters": {
+                    "isPrimary": true,
+                    "label": "Add Connection",
+                    "title": "Configure Noma Security API Connection",
+                    "subtitle": "Connect Noma issue snapshots to Microsoft Sentinel",
+                    "contextPaneType": "DataConnectorsContextPane",
+                    "instructionSteps": [
+                      {
+                        "instructions": [
+                          {
+                            "type": "Textbox",
+                            "parameters": {
+                              "label": "Noma client ID",
+                              "placeholder": "Noma API client ID",
+                              "type": "text",
+                              "name": "clientId",
+                              "validations": {
+                                "required": true
+                              }
+                            }
+                          },
+                          {
+                            "type": "Textbox",
+                            "parameters": {
+                              "label": "Noma client secret",
+                              "placeholder": "Noma API client secret",
+                              "type": "password",
+                              "name": "clientSecret",
+                              "validations": {
+                                "required": true
+                              }
+                            }
+                          },
+                          {
+                            "parameters": {
+                              "label": "toggle",
+                              "name": "toggle"
+                            },
+                            "type": "ConnectionToggleButton"
+                          }
+                        ]
+                      }
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "title": "Query the latest observed state",
+              "instructions": [
+                {
+                  "type": "Markdown",
+                  "parameters": {
+                    "content": "```kql\nNomaIssues_CL\n| where TimeGenerated > ago(2d)\n| summarize arg_max(TimeGenerated, *) by IssueId\n| project TimeGenerated, IssueId, Title, Severity, Status, EnvironmentId, CreatedTime\n```\nTimeGenerated is the observation time; CreatedTime is the source creation time. Absence from a later poll does not prove that an issue was deleted or resolved. An installed poller is not proof of successful collection: verify fresh rows and connector diagnostics."
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "[concat(parameters('workspace'),'/Microsoft.SecurityInsights/',concat('DataConnector-', variables('_dataConnectorContentIdConnectorDefinition1')))]",
+      "apiVersion": "2022-01-01-preview",
+      "type": "Microsoft.OperationalInsights/workspaces/providers/metadata",
+      "properties": {
+        "parentId": "[extensionResourceId(resourceId('Microsoft.OperationalInsights/workspaces', parameters('workspace')), 'Microsoft.SecurityInsights/dataConnectorDefinitions', variables('_dataConnectorContentIdConnectorDefinition1'))]",
+        "contentId": "[variables('_dataConnectorContentIdConnectorDefinition1')]",
+        "kind": "DataConnector",
+        "version": "[variables('dataConnectorCCPVersion')]",
+        "source": {
+          "sourceId": "[variables('_solutionId')]",
+          "name": "[variables('_solutionName')]",
+          "kind": "Solution"
+        },
+        "author": {
+          "name": "Noma Security",
+          "email": "[variables('_email')]"
+        },
+        "support": {
+          "name": "Noma Security (PLACEHOLDER)",
+          "email": "placeholder@noma.invalid",
+          "tier": "Partner",
+          "link": "https://docs.noma.security"
+        },
+        "dependencies": {
+          "criteria": [
+            {
+              "version": "[variables('dataConnectorCCPVersion')]",
+              "contentId": "[variables('_dataConnectorContentIdConnections1')]",
+              "kind": "ResourcesDataConnector"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "type": "Microsoft.OperationalInsights/workspaces/providers/contentTemplates",
+      "apiVersion": "2023-04-01-preview",
+      "name": "[concat(parameters('workspace'),'/Microsoft.SecurityInsights/', variables('dataConnectorTemplateNameConnections1'), variables('dataConnectorCCPVersion'))]",
+      "location": "[parameters('workspace-location')]",
+      "dependsOn": [
+        "[extensionResourceId(resourceId('Microsoft.OperationalInsights/workspaces', parameters('workspace')), 'Microsoft.SecurityInsights/contentPackages', variables('_solutionId'))]"
+      ],
+      "properties": {
+        "contentId": "[variables('_dataConnectorContentIdConnections1')]",
+        "displayName": "Noma Security Issues (via Codeless Connector Framework)",
+        "contentKind": "ResourcesDataConnector",
+        "mainTemplate": {
+          "$schema": "https://schema.management.azure.com/schemas/2019-04-01/deploymentTemplate.json#",
+          "contentVersion": "[variables('dataConnectorCCPVersion')]",
+          "parameters": {
+            "guidValue": {
+              "defaultValue": "[[newGuid()]",
+              "type": "securestring"
+            },
+            "innerWorkspace": {
+              "defaultValue": "[parameters('workspace')]",
+              "type": "securestring"
+            },
+            "connectorDefinitionName": {
+              "defaultValue": "Noma Security Issues (via Codeless Connector Framework)",
+              "type": "securestring",
+              "minLength": 1
+            },
+            "workspace": {
+              "defaultValue": "[parameters('workspace')]",
+              "type": "securestring"
+            },
+            "dcrConfig": {
+              "defaultValue": {
+                "dataCollectionEndpoint": "data collection Endpoint",
+                "dataCollectionRuleImmutableId": "data collection rule immutableId"
+              },
+              "type": "object"
+            },
+            "clientId": {
+              "defaultValue": "clientId",
+              "type": "securestring",
+              "minLength": 1
+            },
+            "clientSecret": {
+              "defaultValue": "clientSecret",
+              "type": "securestring",
+              "minLength": 1
+            }
+          },
+          "variables": {
+            "_dataConnectorContentIdConnections1": "[variables('_dataConnectorContentIdConnections1')]"
+          },
+          "resources": [
+            {
+              "name": "[concat(parameters('workspace'),'/Microsoft.SecurityInsights/',concat('DataConnector-', variables('_dataConnectorContentIdConnections1')))]",
+              "apiVersion": "2022-01-01-preview",
+              "type": "Microsoft.OperationalInsights/workspaces/providers/metadata",
+              "properties": {
+                "parentId": "[extensionResourceId(resourceId('Microsoft.OperationalInsights/workspaces', parameters('workspace')), 'Microsoft.SecurityInsights/dataConnectors', variables('_dataConnectorContentIdConnections1'))]",
+                "contentId": "[variables('_dataConnectorContentIdConnections1')]",
+                "kind": "ResourcesDataConnector",
+                "version": "[variables('dataConnectorCCPVersion')]",
+                "source": {
+                  "sourceId": "[variables('_solutionId')]",
+                  "name": "[variables('_solutionName')]",
+                  "kind": "Solution"
+                },
+                "author": {
+                  "name": "Noma Security",
+                  "email": "[variables('_email')]"
+                },
+                "support": {
+                  "name": "Noma Security (PLACEHOLDER)",
+                  "email": "placeholder@noma.invalid",
+                  "tier": "Partner",
+                  "link": "https://docs.noma.security"
+                }
+              }
+            },
+            {
+              "name": "[[concat(parameters('innerWorkspace'),'/Microsoft.SecurityInsights/', 'NomaIssues', parameters('guidValue'))]",
+              "apiVersion": "2023-02-01-preview",
+              "type": "Microsoft.OperationalInsights/workspaces/providers/dataConnectors",
+              "location": "[parameters('workspace-location')]",
+              "kind": "RestApiPoller",
+              "properties": {
+                "connectorDefinitionName": "NomaIssuesDefinition",
+                "dataType": "NomaIssues_CL",
+                "auth": {
+                  "type": "JwtToken",
+                  "userName": {
+                    "key": "clientId",
+                    "value": "[[parameters('clientId')]"
+                  },
+                  "password": {
+                    "key": "secret",
+                    "value": "[[parameters('clientSecret')]"
+                  },
+                  "TokenEndpoint": "https://api.noma.security/auth",
+                  "TokenEndpointHttpMethod": "POST",
+                  "IsCredentialsInHeaders": false,
+                  "IsJsonRequest": true,
+                  "Headers": {
+                    "Accept": "application/json",
+                    "Content-Type": "application/json"
+                  },
+                  "JwtTokenJsonPath": "$.accessToken",
+                  "RequestTimeoutInSeconds": 30
+                },
+                "request": {
+                  "apiEndpoint": "https://api.noma.security/graphql/v1",
+                  "httpMethod": "POST",
+                  "rateLimitQPS": 1,
+                  "paginatedCallsPerSecond": 1,
+                  "queryWindowInMin": 60,
+                  "retryCount": 3,
+                  "timeoutInSeconds": 60,
+                  "isPostPayloadJson": true,
+                  "headers": {
+                    "Accept": "application/json",
+                    "Content-Type": "application/json"
+                  },
+                  "queryParametersTemplate": "{\"query\":\"query SentinelIssues($page: PaginationContextInput!) { issues { items(paginationContext: $page) { __typename edges { node { id title severity status createdAt environmentId policyId targetResourceType url } } pageInfo { endCursor hasNextPage } } } }\",\"variables\":{\"page\":{\"take\":10,\"cursor\":null}}}"
+                },
+                "paging": {
+                  "pagingType": "NextPageToken",
+                  "nextPageTokenJsonPath": "$.data.issues.items.pageInfo.endCursor",
+                  "hasNextFlagJsonPath": "$.data.issues.items.pageInfo.hasNextPage",
+                  "nextPageParaName": "$.variables.page.cursor",
+                  "pagingInfoPlacement": "RequestBody"
+                },
+                "response": {
+                  "eventsJsonPaths": [
+                    "$.data.issues.items.edges[*].node"
+                  ],
+                  "format": "json",
+                  "successStatusJsonPath": "$.data.issues.items.__typename",
+                  "successStatusValue": "IssuesItemsResponse"
+                },
+                "dcrConfig": {
+                  "dataCollectionEndpoint": "[[parameters('dcrConfig').dataCollectionEndpoint]",
+                  "dataCollectionRuleImmutableId": "[[parameters('dcrConfig').dataCollectionRuleImmutableId]",
+                  "streamName": "Custom-NomaIssues"
+                },
+                "addOnAttributes": {
+                  "friendlyName": "NomaIssues",
+                  "clientId": "[[parameters('clientId')]"
+                }
+              }
+            }
+          ]
+        },
+        "packageKind": "Solution",
+        "packageVersion": "[variables('_solutionVersion')]",
+        "packageName": "[variables('_solutionName')]",
+        "contentProductId": "[concat(take(variables('_solutionId'), 50),'-','rdc','-', uniqueString(concat(variables('_solutionId'),'-','ResourcesDataConnector','-',variables('_dataConnectorContentIdConnections1'),'-', variables('dataConnectorCCPVersion'))))]",
+        "packageId": "[variables('_solutionId')]",
+        "contentSchemaVersion": "3.0.0",
+        "version": "[variables('dataConnectorCCPVersion')]"
+      }
+    },
+    {
+      "type": "Microsoft.OperationalInsights/workspaces/providers/contentPackages",
+      "apiVersion": "2023-04-01-preview",
+      "location": "[parameters('workspace-location')]",
+      "properties": {
+        "version": "3.1.4",
+        "kind": "Solution",
+        "contentSchemaVersion": "3.0.0",
+        "displayName": "Noma",
+        "publisherDisplayName": "Noma Security (PLACEHOLDER)",
+        "descriptionHtml": "<p><strong>Note:</strong> Please refer to the following before installing the solution:</p>\n<p>• Review the solution <a href=\"https://github.com/Azure/Azure-Sentinel/tree/master/Solutions/Noma/ReleaseNotes.md\">Release Notes</a></p>\n<p>• There may be <a href=\"https://aka.ms/sentinelsolutionsknownissues\">known issues</a> pertaining to this Solution, please refer to them before installing.</p>\n<p>The Noma Security solution for Microsoft Sentinel provides a Codeless Connector Framework (CCF) data connector that collects Noma AI-SPM issue snapshots through authenticated GraphQL API polling. It uses an Azure Monitor DCR and writes latest-observation-ready findings to the NomaIssues_CL custom table.</p>\n<p><strong>Underlying Microsoft Technologies used:</strong></p>\n<ol type=\"a\">\n<li><p><a href=\"https://learn.microsoft.com/azure/sentinel/isv/create-codeless-connector\">Codeless Connector Framework</a></p>\n</li>\n<li><p><a href=\"https://learn.microsoft.com/azure/azure-monitor/data-collection/data-collection-rule-overview\">Azure Monitor Data Collection Rules</a></p>\n</li>\n</ol>\n<p><strong>Data Connectors:</strong> 1</p>\n<p><a href=\"https://aka.ms/azuresentinel\">Learn more about Microsoft Sentinel</a> | <a href=\"https://aka.ms/azuresentinelsolutionsdoc\">Learn more about Solutions</a></p>\n",
+        "contentKind": "Solution",
+        "contentProductId": "[variables('_solutioncontentProductId')]",
+        "id": "[variables('_solutioncontentProductId')]",
+        "icon": "<img src=\"https://raw.githubusercontent.com/MitchellGulledge3/Azure-Sentinel/reference/noma-synthetic-demo/Logos/noma-placeholder.svg\" width=\"75px\" height=\"75px\">",
+        "contentId": "[variables('_solutionId')]",
+        "parentId": "[variables('_solutionId')]",
+        "source": {
+          "kind": "Solution",
+          "name": "Noma",
+          "sourceId": "[variables('_solutionId')]"
+        },
+        "author": {
+          "name": "Noma Security",
+          "email": "[variables('_email')]"
+        },
+        "support": {
+          "name": "Noma Security (PLACEHOLDER)",
+          "email": "placeholder@noma.invalid",
+          "tier": "Partner",
+          "link": "https://docs.noma.security"
+        },
+        "dependencies": {
+          "operator": "AND",
+          "criteria": [
+            {
+              "kind": "DataConnector",
+              "contentId": "[variables('_dataConnectorContentIdConnections1')]",
+              "version": "[variables('dataConnectorCCPVersion')]"
+            }
+          ]
+        },
+        "firstPublishDate": "2026-12-07",
+        "providers": [
+          "Noma Security"
+        ],
+        "categories": {
+          "domains": [
+            "Security - Cloud Security",
+            "Security - Threat Protection"
+          ]
+        }
+      },
+      "name": "[concat(parameters('workspace'),'/Microsoft.SecurityInsights/', variables('_solutionId'))]"
+    }
+  ],
+  "outputs": {}
+}

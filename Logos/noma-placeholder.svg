@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="75" height="75" viewBox="0 0 75 75" role="img">
+  <rect width="75" height="75" rx="12" fill="#242424"/>
+  <rect x="5" y="5" width="65" height="65" rx="8" fill="#f4f4f4" stroke="#777" stroke-width="2" stroke-dasharray="4 3"/>
+  <text x="37.5" y="33" text-anchor="middle" font-family="Arial, sans-serif" font-size="12" font-weight="700" fill="#242424">NOMA</text>
+  <text x="37.5" y="48" text-anchor="middle" font-family="Arial, sans-serif" font-size="8" font-weight="700" fill="#777">PLACEHOLDER</text>
+</svg>

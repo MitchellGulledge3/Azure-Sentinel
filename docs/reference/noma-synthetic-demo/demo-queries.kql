@@ -1,0 +1,18 @@
+// All records and this schema are synthetic; none are fetched from Noma.
+NomaDemoFindings_CL
+| where TimeGenerated > ago(24h) and IsSynthetic == true
+| summarize Findings=count(), Assets=dcount(AssetId), LastReceived=max(TimeGenerated) by Severity
+| order by Findings desc
+
+// Two synthetic high-priority findings correlate on the same demo agent.
+NomaDemoFindings_CL
+| where TimeGenerated > ago(24h) and IsSynthetic == true
+| where Severity in ("Critical", "High")
+| summarize Findings=make_set(FindingTitle), Categories=make_set(Category), FindingCount=count() by AssetName, Owner, DemoRunId
+
+// Investigate the fictional support assistant. RawData preserves the demo input.
+NomaDemoFindings_CL
+| where TimeGenerated > ago(24h) and IsSynthetic == true
+| where AssetId == "demo-agent-support"
+| project TimeGenerated, FindingId, Severity, Category, FindingTitle, Description, RawData, DemoRunId
+| order by TimeGenerated asc

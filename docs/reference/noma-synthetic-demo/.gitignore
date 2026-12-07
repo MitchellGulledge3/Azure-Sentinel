@@ -1,0 +1,5 @@
+config.json
+.azure/
+__pycache__/
+infra/main.json
+*.local.bicepparam

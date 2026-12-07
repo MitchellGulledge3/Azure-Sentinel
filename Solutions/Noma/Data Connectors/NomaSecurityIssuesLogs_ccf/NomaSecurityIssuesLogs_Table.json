@@ -1,0 +1,26 @@
+{
+  "name": "NomaIssues_CL",
+  "apiVersion": "2025-02-01",
+  "type": "Microsoft.OperationalInsights/workspaces/tables",
+  "properties": {
+    "plan": "Analytics",
+    "retentionInDays": 30,
+    "totalRetentionInDays": 30,
+    "schema": {
+      "name": "NomaIssues_CL",
+      "columns": [
+        {"name": "TimeGenerated", "type": "datetime"},
+        {"name": "IssueId", "type": "string"},
+        {"name": "Title", "type": "string"},
+        {"name": "Severity", "type": "string"},
+        {"name": "Status", "type": "string"},
+        {"name": "SourceCreatedAt", "type": "string"},
+        {"name": "CreatedTime", "type": "datetime"},
+        {"name": "EnvironmentId", "type": "string"},
+        {"name": "PolicyId", "type": "string"},
+        {"name": "TargetResourceType", "type": "string"},
+        {"name": "IssueUrl", "type": "string"}
+      ]
+    }
+  }
+}

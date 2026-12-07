@@ -1,0 +1,22 @@
+{
+  "version": "3.1.4",
+  "publisherId": "noma-security-placeholder",
+  "offerId": "azure-sentinel-solution-noma-placeholder",
+  "firstPublishDate": "2026-12-07",
+  "providers": [
+    "Noma Security"
+  ],
+  "categories": {
+    "domains": [
+      "Security - Cloud Security",
+      "Security - Threat Protection"
+    ],
+    "verticals": []
+  },
+  "support": {
+    "name": "Noma Security (PLACEHOLDER)",
+    "email": "placeholder@noma.invalid",
+    "tier": "Partner",
+    "link": "https://docs.noma.security"
+  }
+}
