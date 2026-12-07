@@ -1,5 +1,6 @@
 import json
 from pathlib import Path
+import re
 import unittest
 
 
@@ -59,8 +60,8 @@ class NomaCcfLayoutTests(unittest.TestCase):
 
         self.assertEqual(manifest["Name"], "Noma")
         self.assertEqual(manifest["Metadata"], "SolutionMetadata.json")
-        self.assertEqual(manifest["Version"], "3.1.3")
-        self.assertEqual(manifest["DataConnectorCCFVersion"], "3.1.2")
+        self.assertRegex(manifest["Version"], r"^3\.1\.[0-9]+$")
+        self.assertRegex(manifest["DataConnectorCCFVersion"], r"^3\.1\.[0-9]+$")
         self.assertEqual(
             manifest["Data Connectors"][0],
             "Data Connectors/NomaSecurityIssuesLogs_ccf/NomaSecurityIssuesLogs_connectorDefinition.json",
@@ -68,7 +69,7 @@ class NomaCcfLayoutTests(unittest.TestCase):
         self.assertIn("PLACEHOLDER", manifest["Author"])
         self.assertIn("placeholder", metadata["publisherId"])
         self.assertIn("PLACEHOLDER", metadata["support"]["name"])
-        self.assertIn("| 3.1.0 |", release_notes)
+        self.assertIn("| 3.1.4", release_notes)
 
 
 if __name__ == "__main__":

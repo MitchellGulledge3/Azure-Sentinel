@@ -162,7 +162,7 @@ verified at 2026-12-07 18:04 UTC. The ingestion transform uses the supported
 rejected by the DCR transformation engine during the first deployment attempt.
 Checkov ran in isolation but produced no applicable-check report for these
 resource types, so it is not security assurance. V3.1 packaging has generated
-3.1.3/mainTemplate and createUiDefinition artifacts, ARM-TTK passes 48/48,
+3.1.4/mainTemplate and createUiDefinition artifacts, ARM-TTK passes 48/48,
 TypeScript solution/playbook validation passes, and .NET Non-ASCII/KQL pass.
 The final canonical rerun is validation-only on the committed diff.
 
