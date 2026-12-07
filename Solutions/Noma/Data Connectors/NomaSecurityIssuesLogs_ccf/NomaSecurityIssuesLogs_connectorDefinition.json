@@ -1,0 +1,143 @@
+{
+  "name": "NomaIssuesDefinition",
+  "apiVersion": "2025-09-01",
+  "type": "Microsoft.SecurityInsights/dataConnectorDefinitions",
+  "location": "{{location}}",
+  "kind": "Customizable",
+  "properties": {
+    "connectorUiConfig": {
+      "id": "NomaIssuesDefinition",
+      "title": "Noma Security Issues (via Codeless Connector Framework)",
+      "publisher": "PLACEHOLDER - Noma Security",
+      "descriptionMarkdown": "The Noma Security Codeless Connector Framework data connector collects issue snapshots from the authenticated Noma GraphQL API into Microsoft Sentinel. The verified demo API does not expose a timestamp filter, so every poll retrieves all issue pages. Repeated issue IDs are expected; use the latest-observation pattern when analyzing snapshots. Partner publisher, support and offer metadata are placeholders until Noma approves the production package.",
+      "graphQueriesTableName": "NomaIssues_CL",
+      "graphQueries": [
+        {
+          "metricName": "Issue observations received",
+          "legend": "Noma issue observations",
+          "baseQuery": "{{graphQueriesTableName}}"
+        }
+      ],
+      "sampleQueries": [
+        {
+          "description": "Latest Noma issue observations",
+          "query": "{{graphQueriesTableName}}\n| summarize arg_max(TimeGenerated, *) by IssueId\n| project TimeGenerated, IssueId, Title, Severity, Status, EnvironmentId, CreatedTime\n| order by TimeGenerated desc"
+        },
+        {
+          "description": "Noma issue severity and status summary",
+          "query": "{{graphQueriesTableName}}\n| summarize arg_max(TimeGenerated, *) by IssueId\n| summarize Issues=count() by Severity, Status"
+        }
+      ],
+      "dataTypes": [
+        {
+          "name": "{{graphQueriesTableName}}",
+          "lastDataReceivedQuery": "{{graphQueriesTableName}}\n| summarize Time = max(TimeGenerated)\n| where isnotempty(Time)"
+        }
+      ],
+      "connectivityCriteria": [
+        {
+          "type": "HasDataConnectors"
+        }
+      ],
+      "availability": {
+        "isPreview": true,
+        "status": 1
+      },
+      "permissions": {
+        "resourceProvider": [
+          {
+            "provider": "Microsoft.OperationalInsights/workspaces",
+            "providerDisplayName": "Workspace",
+            "permissionsDisplayText": "Workspace read and write permissions are required.",
+            "scope": "Workspace",
+            "requiredPermissions": {"read": true, "write": true, "delete": true}
+          }
+        ],
+        "customs": [
+          {
+            "name": "Noma client credentials",
+            "description": "A Noma client ID and secret authorized to read issues are required. The collector exchanges them for a bearer token; do not paste a short-lived access token into the connector configuration."
+          }
+        ]
+      },
+      "instructionSteps": [
+        {
+          "title": "Connect Noma Security Issues to Microsoft Sentinel",
+          "description": "Provide a Noma API client ID and secret with issue read permission.",
+          "instructions": [
+            {
+              "type": "DataConnectorsGrid",
+              "parameters": {
+                "mapping": [
+                  {
+                    "columnName": "Noma client ID",
+                    "columnValue": "properties.addOnAttributes.clientId"
+                  },
+                  {
+                    "columnName": "Data type",
+                    "columnValue": "properties.dataType"
+                  }
+                ],
+                "menuItems": ["DeleteConnector"]
+              }
+            },
+            {
+              "type": "ContextPane",
+              "parameters": {
+                "isPrimary": true,
+                "label": "Add Connection",
+                "title": "Configure Noma Security API Connection",
+                "subtitle": "Connect Noma issue snapshots to Microsoft Sentinel",
+                "contextPaneType": "DataConnectorsContextPane",
+                "instructionSteps": [
+                  {
+                    "instructions": [
+                      {
+                        "type": "Textbox",
+                        "parameters": {
+                          "label": "Noma client ID",
+                          "placeholder": "Noma API client ID",
+                          "type": "text",
+                          "name": "clientId",
+                          "validations": {"required": true}
+                        }
+                      },
+                      {
+                        "type": "Textbox",
+                        "parameters": {
+                          "label": "Noma client secret",
+                          "placeholder": "Noma API client secret",
+                          "type": "password",
+                          "name": "clientSecret",
+                          "validations": {"required": true}
+                        }
+                      },
+                      {
+                        "parameters": {
+                          "label": "toggle",
+                          "name": "toggle"
+                        },
+                        "type": "ConnectionToggleButton"
+                      }
+                    ]
+                  }
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "title": "Query the latest observed state",
+          "instructions": [
+            {
+              "type": "Markdown",
+              "parameters": {
+                "content": "```kql\nNomaIssues_CL\n| where TimeGenerated > ago(2d)\n| summarize arg_max(TimeGenerated, *) by IssueId\n| project TimeGenerated, IssueId, Title, Severity, Status, EnvironmentId, CreatedTime\n```\nTimeGenerated is the observation time; CreatedTime is the source creation time. Absence from a later poll does not prove that an issue was deleted or resolved. An installed poller is not proof of successful collection: verify fresh rows and connector diagnostics."
+              }
+            }
+          ]
+        }
+      ]
+    }
+  }
+}

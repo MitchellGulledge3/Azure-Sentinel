@@ -63,6 +63,10 @@
         "dataCollectionEndpoint": "{{dataCollectionEndpoint}}",
         "dataCollectionRuleImmutableId": "{{dataCollectionRuleImmutableId}}",
         "streamName": "Custom-NomaIssues"
+      },
+      "addOnAttributes": {
+        "friendlyName": "NomaIssues",
+        "clientId": "{{clientId}}"
       }
     }
   }

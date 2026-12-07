@@ -35,7 +35,9 @@ as reference, but base production work on an approved, up-to-date branch in a
 Noma-controlled fork; do not carry unrelated personal-fork changes upstream.
 
 Then read `Solutions/Noma/README.md`, its four CCF JSON source artifacts,
-`Deployment/main.bicep`, `Deployment/azuredeploy.json` and `Tests/probe_api.py`.
+`docs/reference/noma-synthetic-demo/ccf-deployment/main.bicep`,
+`docs/reference/noma-synthetic-demo/ccf-deployment/azuredeploy.json` and
+`Solutions/Noma/Tests/probe_api.py`.
 Those files implement the subsequently verified source contract: JSON
 `clientId`/`secret` login at `/auth`, `accessToken` bearer use at `/graphql/v1`,
 `PaginationContextInput` with `take` and `cursor`, and traversal through

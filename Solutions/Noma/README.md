@@ -17,14 +17,15 @@ Real issues go to `NomaIssues_CL`, never `NomaDemoFindings_CL`.
 
 | File | Purpose |
 | --- | --- |
-| `Data Connectors/Noma_CCF/NomaIssues_ConnectorDefinition.json` | Sentinel connector definition and instructions |
-| `Data Connectors/Noma_CCF/NomaIssues_PollerConfig.json` | JWT login, GraphQL POST, response extraction and cursor pagination |
-| `Data Connectors/Noma_CCF/NomaIssues_DCR.json` | Input stream, field mapping and output stream |
-| `Data Connectors/Noma_CCF/NomaIssues_Table.json` | Destination table schema and retention |
-| `Deployment/main.bicep` | Binds those exact source fragments into a standalone deployment |
-| `Deployment/azuredeploy.json` | Compiled ARM deployment; not a Content Hub solution package |
+| `Data Connectors/NomaSecurityIssuesLogs_ccf/NomaSecurityIssuesLogs_connectorDefinition.json` | Sentinel connector definition and instructions |
+| `Data Connectors/NomaSecurityIssuesLogs_ccf/NomaSecurityIssuesLogs_PollerConfig.json` | JWT login, GraphQL POST, response extraction and cursor pagination |
+| `Data Connectors/NomaSecurityIssuesLogs_ccf/NomaSecurityIssuesLogs_DCR.json` | Input stream, field mapping and output stream |
+| `Data Connectors/NomaSecurityIssuesLogs_ccf/NomaSecurityIssuesLogs_Table.json` | Destination table schema and retention |
+| [`../../docs/reference/noma-synthetic-demo/ccf-deployment/main.bicep`](../../docs/reference/noma-synthetic-demo/ccf-deployment/main.bicep) | Standalone lab deployment outside the solution content tree |
+| [`../../docs/reference/noma-synthetic-demo/ccf-deployment/azuredeploy.json`](../../docs/reference/noma-synthetic-demo/ccf-deployment/azuredeploy.json) | Compiled standalone ARM deployment; not a Content Hub solution package |
 | `Tests/probe_api.py` | Read-only live contract probe; never ingests or stores credentials |
 | `Tests/test_probe_api.py` | Focused contract-probe tests |
+| `Tests/test_ccf_layout.py` | CCF UI/source/layout and placeholder manifest checks |
 | `queries.kql` | Latest-observation and ingestion checks |
 
 ```text
@@ -81,8 +82,8 @@ after expiry in the Azure runtime.
 
 ```bash
 python3 -m unittest discover -s Solutions/Noma/Tests -v
-az bicep build --file Solutions/Noma/Deployment/main.bicep \
-  --outfile Solutions/Noma/Deployment/azuredeploy.json
+az bicep build --file docs/reference/noma-synthetic-demo/ccf-deployment/main.bicep \
+  --outfile docs/reference/noma-synthetic-demo/ccf-deployment/azuredeploy.json
 ```
 
 Load `NOMA_CLIENT_ID` and `NOMA_CLIENT_SECRET` through an approved local secret
@@ -102,7 +103,8 @@ qualification of the Azure CCF paging engine.
 
 Use an explicitly approved Azure public-cloud subscription/resource group and
 an existing Sentinel-enabled workspace. Deploy in the workspace region.
-`azuredeploy.json` references the workspace rather than recreating it.
+The standalone `azuredeploy.json` in `docs/reference/noma-synthetic-demo/ccf-deployment`
+references the workspace rather than recreating it.
 
 The template creates `NomaIssues_CL`, `dce-noma-issues`, `dcr-noma-issues` and
 `NomaIssuesDefinition`. With explicit `pollingEnabled=true`, it also creates
@@ -150,7 +152,7 @@ subsequent packaging, following `.github/instructions/packaging.instructions.md`
 Do not treat Bicep compilation, probe tests, missing/failed validation steps, or
 a standalone ARM template as solution certification.
 
-Current checks: eight contract-probe tests pass; the exact live request
+Current checks: ten contract/layout tests pass; the exact live request
 completes both pages; Bicep emits the ARM JSON with BCP081 warnings for local
 SecurityInsights type metadata. Server-side ARM validation succeeded. Before
 deployment, read-only what-if showed five creates, no modifications or deletions.
@@ -159,10 +161,10 @@ verified at 2026-12-07 18:04 UTC. The ingestion transform uses the supported
 `replace()` function; `replace_string()` works in normal queries but was
 rejected by the DCR transformation engine during the first deployment attempt.
 Checkov ran in isolation but produced no applicable-check report for these
-resource types, so it is not security assurance. The canonical validation-only
-command was attempted and exited 2 before running checks because `Solutions/Noma/Data` is
-absent. No full validation report or certification pass exists. Publishing
-metadata must be supplied and the canonical suite rerun.
+resource types, so it is not security assurance. V3.1 packaging has generated
+3.1.3/mainTemplate and createUiDefinition artifacts, ARM-TTK passes 48/48,
+TypeScript solution/playbook validation passes, and .NET Non-ASCII/KQL pass.
+The final canonical rerun is validation-only on the committed diff.
 
 Remaining acceptance gates are repeated-poll updates and recovery,
 runtime token expiry/retry/error behavior, production volume and schema

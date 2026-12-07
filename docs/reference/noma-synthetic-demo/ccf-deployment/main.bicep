@@ -18,10 +18,10 @@ param clientSecret string
 @description('Opt in to recurring live Noma API collection. False omits the poller resource but does not delete an existing poller; explicitly delete the workspace-scoped NomaIssues poller resource to stop collection.')
 param pollingEnabled bool = false
 
-var tableConfig = loadJsonContent('../Data Connectors/Noma_CCF/NomaIssues_Table.json')
-var dcrConfig = loadJsonContent('../Data Connectors/Noma_CCF/NomaIssues_DCR.json')
-var definitionConfig = loadJsonContent('../Data Connectors/Noma_CCF/NomaIssues_ConnectorDefinition.json')
-var pollerConfig = loadJsonContent('../Data Connectors/Noma_CCF/NomaIssues_PollerConfig.json')[0]
+var tableConfig = loadJsonContent('../../../../Solutions/Noma/Data Connectors/NomaSecurityIssuesLogs_ccf/NomaSecurityIssuesLogs_Table.json')
+var dcrConfig = loadJsonContent('../../../../Solutions/Noma/Data Connectors/NomaSecurityIssuesLogs_ccf/NomaSecurityIssuesLogs_DCR.json')
+var definitionConfig = loadJsonContent('../../../../Solutions/Noma/Data Connectors/NomaSecurityIssuesLogs_ccf/NomaSecurityIssuesLogs_connectorDefinition.json')
+var pollerConfig = loadJsonContent('../../../../Solutions/Noma/Data Connectors/NomaSecurityIssuesLogs_ccf/NomaSecurityIssuesLogs_PollerConfig.json')[0]
 
 resource workspace 'Microsoft.OperationalInsights/workspaces@2025-02-01' existing = {
   name: workspaceName

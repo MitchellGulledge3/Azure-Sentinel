@@ -14,7 +14,12 @@ import urllib.request
 
 
 ROOT = Path(__file__).resolve().parents[1]
-POLLER_PATH = ROOT / "Data Connectors" / "Noma_CCF" / "NomaIssues_PollerConfig.json"
+POLLER_PATH = (
+    ROOT
+    / "Data Connectors"
+    / "NomaSecurityIssuesLogs_ccf"
+    / "NomaSecurityIssuesLogs_PollerConfig.json"
+)
 NODE_FIELDS = {
     "id", "title", "severity", "status", "createdAt",
     "environmentId", "policyId", "targetResourceType", "url",

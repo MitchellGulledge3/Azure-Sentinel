@@ -5,7 +5,7 @@
     "_generator": {
       "name": "bicep",
       "version": "0.37.4.10188",
-      "templateHash": "3480809918800074939"
+      "templateHash": "16225333391904926832"
     }
   },
   "parameters": {
@@ -183,20 +183,31 @@
       "properties": {
         "connectorUiConfig": {
           "id": "NomaIssuesDefinition",
-          "title": "Noma issues (CCF snapshot collector - development)",
-          "publisher": "Community development reference - Noma approval pending",
-          "descriptionMarkdown": "Collects actual Noma issue snapshots through the authenticated Noma GraphQL API using a CCF RestApiPoller. This development connector is separate from the synthetic demo. The verified issues API has no timestamp filter: every scheduled run retrieves all pages. Repeated issue IDs are expected; use the latest-observation query. Noma approval, Azure runtime qualification, and solution publication are separate release gates.",
+          "title": "Noma Security Issues (via Codeless Connector Framework)",
+          "publisher": "PLACEHOLDER - Noma Security",
+          "descriptionMarkdown": "The Noma Security Codeless Connector Framework data connector collects issue snapshots from the authenticated Noma GraphQL API into Microsoft Sentinel. The verified demo API does not expose a timestamp filter, so every poll retrieves all issue pages. Repeated issue IDs are expected; use the latest-observation pattern when analyzing snapshots. Partner publisher, support and offer metadata are placeholders until Noma approves the production package.",
+          "graphQueriesTableName": "NomaIssues_CL",
           "graphQueries": [
             {
               "metricName": "Issue observations received",
               "legend": "Noma issue observations",
-              "baseQuery": "NomaIssues_CL"
+              "baseQuery": "{{graphQueriesTableName}}"
+            }
+          ],
+          "sampleQueries": [
+            {
+              "description": "Latest Noma issue observations",
+              "query": "{{graphQueriesTableName}}\n| summarize arg_max(TimeGenerated, *) by IssueId\n| project TimeGenerated, IssueId, Title, Severity, Status, EnvironmentId, CreatedTime\n| order by TimeGenerated desc"
+            },
+            {
+              "description": "Noma issue severity and status summary",
+              "query": "{{graphQueriesTableName}}\n| summarize arg_max(TimeGenerated, *) by IssueId\n| summarize Issues=count() by Severity, Status"
             }
           ],
           "dataTypes": [
             {
-              "name": "NomaIssues_CL",
-              "lastDataReceivedQuery": "NomaIssues_CL\n| summarize Time = max(TimeGenerated)\n| where isnotempty(Time)"
+              "name": "{{graphQueriesTableName}}",
+              "lastDataReceivedQuery": "{{graphQueriesTableName}}\n| summarize Time = max(TimeGenerated)\n| where isnotempty(Time)"
             }
           ],
           "connectivityCriteria": [
@@ -213,11 +224,12 @@
               {
                 "provider": "Microsoft.OperationalInsights/workspaces",
                 "providerDisplayName": "Workspace",
-                "permissionsDisplayText": "Workspace read and write permissions are required for deployment.",
+                "permissionsDisplayText": "Workspace read and write permissions are required.",
                 "scope": "Workspace",
                 "requiredPermissions": {
                   "read": true,
-                  "write": true
+                  "write": true,
+                  "delete": true
                 }
               }
             ],
@@ -230,12 +242,72 @@
           },
           "instructionSteps": [
             {
-              "title": "Deploy and manage the development CCF connection",
+              "title": "Connect Noma Security Issues to Microsoft Sentinel",
+              "description": "Provide a Noma API client ID and secret with issue read permission.",
               "instructions": [
                 {
-                  "type": "Markdown",
+                  "type": "DataConnectorsGrid",
                   "parameters": {
-                    "content": "Use Solutions/Noma/Deployment/azuredeploy.json from the reference PR with an approved existing workspace, clientId, and secure clientSecret. Deploy with pollingEnabled=true only after approving the Azure changes and recurring collection. This standalone reference is managed through ARM, not a packaged Content Hub Connect button. The poller is NomaIssues; removing that dataConnectors resource stops collection. No synthetic fixtures are sent through this connection."
+                    "mapping": [
+                      {
+                        "columnName": "Noma client ID",
+                        "columnValue": "properties.addOnAttributes.clientId"
+                      },
+                      {
+                        "columnName": "Data type",
+                        "columnValue": "properties.dataType"
+                      }
+                    ],
+                    "menuItems": [
+                      "DeleteConnector"
+                    ]
+                  }
+                },
+                {
+                  "type": "ContextPane",
+                  "parameters": {
+                    "isPrimary": true,
+                    "label": "Add Connection",
+                    "title": "Configure Noma Security API Connection",
+                    "subtitle": "Connect Noma issue snapshots to Microsoft Sentinel",
+                    "contextPaneType": "DataConnectorsContextPane",
+                    "instructionSteps": [
+                      {
+                        "instructions": [
+                          {
+                            "type": "Textbox",
+                            "parameters": {
+                              "label": "Noma client ID",
+                              "placeholder": "Noma API client ID",
+                              "type": "text",
+                              "name": "clientId",
+                              "validations": {
+                                "required": true
+                              }
+                            }
+                          },
+                          {
+                            "type": "Textbox",
+                            "parameters": {
+                              "label": "Noma client secret",
+                              "placeholder": "Noma API client secret",
+                              "type": "password",
+                              "name": "clientSecret",
+                              "validations": {
+                                "required": true
+                              }
+                            }
+                          },
+                          {
+                            "parameters": {
+                              "label": "toggle",
+                              "name": "toggle"
+                            },
+                            "type": "ConnectionToggleButton"
+                          }
+                        ]
+                      }
+                    ]
                   }
                 }
               ]
@@ -320,6 +392,10 @@
             "dataCollectionEndpoint": "{{dataCollectionEndpoint}}",
             "dataCollectionRuleImmutableId": "{{dataCollectionRuleImmutableId}}",
             "streamName": "Custom-NomaIssues"
+          },
+          "addOnAttributes": {
+            "friendlyName": "NomaIssues",
+            "clientId": "{{clientId}}"
           }
         }
       }
