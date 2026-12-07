@@ -49,8 +49,9 @@ git remote get-url copilot-reference >/dev/null 2>&1 ||
   git remote add copilot-reference https://github.com/MitchellGulledge3/Azure-Sentinel.git
 git fetch copilot-reference reference/noma-synthetic-demo
 git rev-parse copilot-reference/reference/noma-synthetic-demo
+git cat-file -e 58ee0c900a1c2c681ec64af19b40976c715fc1ba^{commit}
 git switch -c <noma-feature-branch> <fork-name>/<approved-base>
-git checkout copilot-reference/reference/noma-synthetic-demo --
+git checkout 58ee0c900a1c2c681ec64af19b40976c715fc1ba --
   Solutions/Noma
   Logos/noma-placeholder.svg
   docs/reference/noma-synthetic-demo/ccf-deployment
