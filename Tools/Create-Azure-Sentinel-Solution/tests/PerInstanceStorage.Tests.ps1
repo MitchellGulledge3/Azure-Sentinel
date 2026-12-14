@@ -53,8 +53,10 @@ function New-TestInput([string]$Name, [switch]$Optional) {
 }
 
 function Save-TestSources($Fixture) {
-    foreach ($name in @('Definition', 'Poller', 'Table', 'Dcr')) {
-        ConvertTo-Json -InputObject $Fixture.$name -Depth 100 |
+    foreach ($name in $Fixture.Paths.Keys) {
+        $source = $Fixture.$name
+        if ($name -in $Fixture.ArrayWrappedSources) { $source = @($source) }
+        ConvertTo-Json -InputObject $source -Depth 100 |
             Set-Content -LiteralPath $Fixture.Paths[$name] -Encoding utf8
     }
 }
@@ -221,6 +223,19 @@ function New-TestFixture([string]$Root) {
     return $fixture
 }
 
+function Add-TestSecondaryTable($Fixture) {
+    $Fixture.Paths.Secondary = Join-Path (Split-Path -Parent $Fixture.Paths.Table) 'AuditTable.json'
+    $Fixture.Secondary = Copy-TestObject $Fixture.Table
+    $Fixture.Secondary.name = $Fixture.Secondary.properties.schema.name = 'CloudflareAuditLogs_CL'
+    $Fixture.Secondary.properties.schema.columns[1].name = 'AuditLogID'
+    $Fixture.Secondary.properties.retentionInDays = 90
+    $mainFlow = $Fixture.Dcr.properties.dataFlows[0]
+    $auditFlow = Copy-TestObject $mainFlow
+    $auditFlow.outputStream = 'Custom-CloudflareAuditLogs_CL'
+    $auditFlow.transformKql = $mainFlow.transformKql.Replace('isnotempty(Message)', 'isempty(Message)').Replace('TimeGenerated, Message', 'TimeGenerated, AuditLogID = Message')
+    $Fixture.Dcr.properties.dataFlows = @($auditFlow, $mainFlow)
+}
+
 function Invoke-TestGenerator($Fixture) {
     Save-TestSources $Fixture
     . (Join-Path $PSScriptRoot '..\common\commonFunctions.ps1')
@@ -232,9 +247,10 @@ function Invoke-TestGenerator($Fixture) {
     $base = (Join-Path $Fixture.Root 'Solutions') + [IO.Path]::DirectorySeparatorChar
     $dict = @(Get-CCP-Dict -dataFileMetadata $data -baseFolderPath $base -solutionName 'Fixture' -DCFolderName 'Data Connectors')
     Assert-Equal $dict.Count 1
+    $tablePaths = @(GetCCPTableFilePaths -existingCCPDict $dict -baseFolderPath $base -solutionName 'Fixture' -DCFolderName 'Data Connectors')
     createCCPConnectorResources -contentResourceDetails (returnContentResources $data.Version) `
         -dataFileMetadata $data -solutionFileMetadata $metadata -dcFolderName 'Data Connectors' `
-        -ccpDict $dict -solutionBasePath $base -solutionName 'Fixture' -ccpTables @() -ccpTablesCounter 1
+        -ccpDict $dict -solutionBasePath $base -solutionName 'Fixture' -ccpTables $tablePaths -ccpTablesCounter 1
     # Same serialization depth as V3; fail instead of truncating nested metadata.
     return $global:baseMainTemplate | ConvertTo-Json -Depth 50 -WarningAction Stop | ConvertFrom-Json -AsHashtable -Depth 100
 }
@@ -249,7 +265,11 @@ function Invoke-TestHelper($Fixture, [scriptblock]$ChangeParameters = {}) {
         mainTemplate = [pscustomobject]@{ parameters = [pscustomobject]@{}; variables = [pscustomobject]@{}; resources = @() }
     } }
     $poller = Copy-TestObject $Fixture.Poller
-    $item = [pscustomobject]@{ DCDefinitionId = 'CloudflareDefinition'; DCRFilePath = $Fixture.Paths.Dcr; TableFilePath = $Fixture.Paths.Table }
+    $item = [pscustomobject]@{
+        DCDefinitionId = 'CloudflareDefinition'
+        DCRFilePath = $Fixture.Paths.Dcr
+        PerInstanceTableFilePaths = @($Fixture.Paths.Table)
+    }
     CreatePerInstanceStorageAccountBlobContainerResourceProperties -ArmResource $poller `
         -TemplateContentConnections $connection -DeploymentConfig $poller.connectionDeployment `
         -CcpItem $item -InstructionParameters $parameters
@@ -444,6 +464,81 @@ $tests = [ordered]@{
         Assert-Equal $dcr.properties.destinations.logAnalytics[0].workspaceResourceId "[[variables('workspaceResourceId')]"
         Assert-Equal $dcr.properties.dataCollectionEndpointId "[[variables('dceResourceId')]"
     }
+    'Multiple flows deploy exactly their referenced tables and use the configured primary regardless of flow order' = {
+        Add-TestSecondaryTable $fixture
+        $fixture.ArrayWrappedSources = @('Poller', 'Dcr', 'Secondary')
+        $fixture.Paths.Unreferenced = Join-Path (Split-Path -Parent $fixture.Paths.Table) 'Unreferenced.json'
+        $fixture.Unreferenced = Copy-TestObject $fixture.Table
+        $fixture.Unreferenced.name = $fixture.Unreferenced.properties.schema.name = 'Unreferenced_CL'
+        $fixture.Dcr.properties.dataFlows += Copy-TestObject $fixture.Dcr.properties.dataFlows[0]
+
+        $package = Invoke-TestGenerator $fixture
+        $connection = Get-Connections $package
+        $definition = @($package.resources | Where-Object { $_.properties.contentKind -eq 'DataConnector' })[0].properties.mainTemplate
+        $primary = Get-OnlyResource $definition 'Microsoft.OperationalInsights/workspaces/tables'
+        Assert-Equal $primary.properties.schema.name 'CloudflareV2_CL'
+
+        $tables = @($connection.resources | Where-Object type -eq 'Microsoft.OperationalInsights/workspaces/tables')
+        Assert-Equal @($tables.properties.schema.name) @("[[variables('tableName')]", 'CloudflareAuditLogs_CL')
+        Assert-Equal $tables[1].name "[[concat(parameters('innerWorkspace'), '/CloudflareAuditLogs_CL')]"
+        Assert-Equal $tables[1].properties $fixture.Secondary.properties
+        $dcr = Get-OnlyResource $connection 'Microsoft.Insights/dataCollectionRules'
+        Assert-Equal $dcr.properties.streamDeclarations $fixture.Dcr.properties.streamDeclarations
+        Assert-Equal @($dcr.properties.dataFlows.outputStream) @('Custom-CloudflareAuditLogs_CL', "[[variables('outputStreamName')]", 'Custom-CloudflareAuditLogs_CL')
+        Assert-Equal $dcr.dependsOn @(
+            "[[variables('dceResourceId')]"
+            "[[variables('tableResourceId')]"
+            "[[resourceId('Microsoft.OperationalInsights/workspaces/tables', parameters('innerWorkspace'), 'CloudflareAuditLogs_CL')]"
+        )
+        $values = @{ CloudflareAccountId = 'account-a'; CloudflareAccountName = "O'Brian\Lab" }
+        for ($i = 0; $i -lt $fixture.Dcr.properties.dataFlows.Count; $i++) {
+            $expected = $fixture.Dcr.properties.dataFlows[$i].transformKql
+            foreach ($name in $values.Keys) {
+                $encoded = [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes($values[$name]))
+                $expected = $expected.Replace("$name = ''", "$name = base64_decodestring('$encoded')")
+            }
+            Assert-Equal (Expand-TestAttribution $dcr.properties.dataFlows[$i].transformKql $values $connection.variables) $expected
+        }
+    }
+    'Only the primary table can be overridden and the collision guard precedes Connect resources' = {
+        Add-TestSecondaryTable $fixture
+        $connection = Get-Connections (Invoke-TestGenerator $fixture)
+        $connector = Get-OnlyResource $connection 'Microsoft.OperationalInsights/workspaces/providers/dataConnectors'
+        Assert-Equal $connector.properties.dataType "[[variables('tableName')]"
+        $validation = @($connection.resources | Where-Object name -ceq "[[variables('tableValidationName')]")
+        Assert-Equal $validation.Count 1
+        Assert-Equal $connection.variables.additionalTableNames @('cloudflareauditlogs_cl')
+        Assert-Equal $validation[0].properties.parameters.primaryTableNameIsDistinct.value `
+            "[[not(contains(variables('additionalTableNames'), toLower(variables('tableName'))))]"
+        Assert-Equal $validation[0].properties.template.parameters.primaryTableNameIsDistinct.allowedValues @($true)
+        foreach ($type in @('Microsoft.OperationalInsights/workspaces/tables', 'Microsoft.Insights/dataCollectionEndpoints', 'Microsoft.Resources/deployments')) {
+            $resources = @($connection.resources | Where-Object { $_.type -eq $type -and $_.name -ne $validation[0].name })
+            foreach ($resource in $resources) {
+                Assert-Equal @($resource.dependsOn) @("[[resourceId('Microsoft.Resources/deployments', variables('tableValidationName'))]")
+            }
+        }
+    }
+    'Missing, duplicate and mismatched secondary table sources fail discovery or validation' = {
+        Add-TestSecondaryTable $fixture
+        $secondaryPath = $fixture.Paths.Secondary
+        $otherFolder = Join-Path (Split-Path -Parent (Split-Path -Parent $secondaryPath)) 'OtherConnector'
+        $null = New-Item -ItemType Directory -Path $otherFolder
+        $fixture.Paths.Secondary = Join-Path $otherFolder 'AuditTable.json'
+        Assert-Throws { Invoke-TestGenerator $fixture } "output 'Custom-CloudflareAuditLogs_CL' has no matching table source in the connector folder"
+
+        $fixture.Paths.Secondary = $secondaryPath
+        $fixture.Paths.Duplicate = Join-Path (Split-Path -Parent $secondaryPath) 'Duplicate.json'
+        $fixture.Duplicate = Copy-TestObject $fixture.Secondary
+        Assert-Throws { Invoke-TestGenerator $fixture } "More than one per-instance table source matches 'CloudflareAuditLogs_CL'"
+
+        Remove-Item -LiteralPath $fixture.Paths.Duplicate
+        $fixture.Paths.Remove('Duplicate')
+        $fixture.Secondary.properties.schema.name = 'Unrelated_CL'
+        Assert-Throws { Invoke-TestGenerator $fixture } 'must declare one matching table with schema.name and columns'
+        $fixture.Secondary.properties.schema.name = $fixture.Secondary.name
+        $fixture.Secondary.properties.schema.columns[3].type = 'int'
+        Assert-Throws { Invoke-TestGenerator $fixture } "authoritative table schema for 'CloudflareAuditLogs_CL'"
+    }
     'Authoring preview APIs are replaced by deployable APIs without changing source schemas or transforms' = {
         $fixture.Table.apiVersion = '2021-03-01-privatepreview'
         $fixture.Dcr.apiVersion = '2021-09-01-preview'
@@ -562,6 +657,8 @@ $tests = [ordered]@{
     }
     'Unsupported table and DCR routing does not silently fall back' = {
         $fixture.Dcr.properties.dataFlows[0].outputStream = 'Custom-Other_CL'
+        Assert-Throws { Invoke-TestHelper $fixture } "must route to the primary table 'CloudflareV2_CL'"
+        $fixture.Dcr.properties.dataFlows[0].outputStream = 'Microsoft-Syslog'
         Assert-Throws { Invoke-TestHelper $fixture } 'Every per-instance DCR data flow must route'
         $fixture.Dcr.properties.dataFlows[0].outputStream = 'Custom-CloudflareV2_CL'
         $fixture.Dcr.properties.destinations.logAnalytics += [pscustomobject]@{ name = 'another'; workspaceResourceId = 'unused' }

@@ -58,6 +58,43 @@ function Get-PerInstanceAttributionTransform {
     return "[[concat($($segments -join ', '))]"
 }
 
+function Get-PerInstanceStorageTables($TableFilePaths, [string[]]$OutputTables, $Attribution) {
+    $sources = @{}
+    foreach ($path in $TableFilePaths) {
+        $table = Get-Content -LiteralPath $path -Raw -ErrorAction Stop | ConvertFrom-Json -NoEnumerate -Depth 100 -ErrorAction Stop
+        if ($table -is [array] -and $table.Count -eq 1) { $table = $table[0] }
+        $matching = @($table | Where-Object { $_.type -eq 'Microsoft.OperationalInsights/workspaces/tables' -and $_.name -in $OutputTables })
+        if ($matching.Count -eq 0) { continue }
+        if ($table -is [array] -or $table -isnot [PSCustomObject] -or $table.name -cnotin $OutputTables -or
+            $table.properties.schema.name -cne $table.name -or
+            $table.properties.schema.columns -isnot [array] -or $table.properties.schema.columns.Count -eq 0) {
+            throw "Per-instance table source '$path' must declare one matching table with schema.name and columns."
+        }
+        if ($sources.ContainsKey($table.name)) {
+            throw "More than one per-instance table source matches '$($table.name)'."
+        }
+        foreach ($control in @('condition', 'copy')) {
+            if ($table.PSObject.Properties.Name -contains $control) {
+                throw "Per-instance table source does not support top-level '$control'."
+            }
+        }
+        foreach ($column in $Attribution.PSObject.Properties.Name) {
+            $declared = @($table.properties.schema.columns | Where-Object { $_.name -ceq $column -and $_.type -eq 'string' })
+            if ($declared.Count -ne 1) {
+                throw "Attribution column '$column' must be declared once as a string in the authoritative table schema for '$($table.name)'."
+            }
+        }
+        $sources[$table.name] = $table
+    }
+
+    foreach ($name in $OutputTables) {
+        if (-not $sources.ContainsKey($name)) {
+            throw "Per-instance DCR output 'Custom-$name' has no matching table source in the connector folder."
+        }
+        $sources[$name]
+    }
+}
+
 function CreatePerInstanceStorageAccountBlobContainerResourceProperties {
     param(
         [Parameter(Mandatory)]$ArmResource,
@@ -145,37 +182,22 @@ function CreatePerInstanceStorageAccountBlobContainerResourceProperties {
             throw "Immutable identity parameter '$name' must be a required connector input."
         }
     }
-    if ([string]::IsNullOrWhiteSpace($CcpItem.DCRFilePath) -or [string]::IsNullOrWhiteSpace($CcpItem.TableFilePath)) {
-        throw 'Per-instance storage requires authoritative DCR and table source files.'
+    if ([string]::IsNullOrWhiteSpace($CcpItem.DCRFilePath)) {
+        throw 'Per-instance storage requires an authoritative DCR source file.'
     }
 
-    # Read fresh objects and retain all source properties, schema columns,
-    # descriptions, tags and transform text rather than copying a vendor schema.
-    $table = Get-Content -LiteralPath $CcpItem.TableFilePath -Raw -ErrorAction Stop | ConvertFrom-Json -Depth 100 -ErrorAction Stop
-    $dcr = Get-Content -LiteralPath $CcpItem.DCRFilePath -Raw -ErrorAction Stop | ConvertFrom-Json -Depth 100 -ErrorAction Stop
-    # Fixed per-instance names and unconditional references require exactly one
-    # deployed table and DCR. Reject these controls by presence, even when false.
-    foreach ($source in @(@{ Name = 'table'; Resource = $table }, @{ Name = 'DCR'; Resource = $dcr })) {
-        foreach ($control in @('condition', 'copy')) {
-            if ($source.Resource.PSObject.Properties.Name -contains $control) {
-                throw "Per-instance $($source.Name) source does not support top-level '$control'."
-            }
-        }
-    }
-    if ($table -is [array] -or $table.type -ne 'Microsoft.OperationalInsights/workspaces/tables' -or
-        $table.name -cne $DeploymentConfig.tableName -or $table.properties.schema.name -cne $DeploymentConfig.tableName -or
-        $table.properties.schema.columns -isnot [array] -or $table.properties.schema.columns.Count -eq 0) {
-        throw 'Per-instance table source must declare one matching table with schema.name and columns.'
-    }
-    foreach ($column in $attribution.PSObject.Properties.Name) {
-        $declared = @($table.properties.schema.columns | Where-Object { $_.name -ceq $column -and $_.type -eq 'string' })
-        if ($declared.Count -ne 1) { throw "Attribution column '$column' must be declared once as a string in the authoritative table schema." }
-    }
-    if ($dcr -is [array] -or $dcr.type -ne 'Microsoft.Insights/dataCollectionRules' -or
+    $dcr = Get-Content -LiteralPath $CcpItem.DCRFilePath -Raw -ErrorAction Stop | ConvertFrom-Json -NoEnumerate -Depth 100 -ErrorAction Stop
+    if ($dcr -is [array] -and $dcr.Count -eq 1) { $dcr = $dcr[0] }
+    if ($dcr -is [array] -or $dcr -isnot [PSCustomObject] -or $dcr.type -ne 'Microsoft.Insights/dataCollectionRules' -or
         @($dcr.properties.destinations.logAnalytics).Count -ne 1 -or
         [string]::IsNullOrWhiteSpace($dcr.properties.destinations.logAnalytics[0].name) -or
         $dcr.properties.dataFlows -isnot [array] -or $dcr.properties.dataFlows.Count -eq 0) {
         throw 'Per-instance DCR source must declare one Log Analytics destination and at least one data flow.'
+    }
+    foreach ($control in @('condition', 'copy')) {
+        if ($dcr.PSObject.Properties.Name -contains $control) {
+            throw "Per-instance DCR source does not support top-level '$control'."
+        }
     }
     $streamName = $ArmResource.properties.dcrConfig.streamName
     if ($streamName -isnot [string] -or
@@ -184,17 +206,27 @@ function CreatePerInstanceStorageAccountBlobContainerResourceProperties {
         throw 'Per-instance poller streamName must name an input stream declared and routed by the authoritative DCR.'
     }
     $sourceTransforms = [ordered]@{}
+    $outputTables = @()
     foreach ($flow in $dcr.properties.dataFlows) {
-        if ($flow.outputStream -cne "Custom-$($DeploymentConfig.tableName)" -or
+        if ($flow.outputStream -isnot [string] -or $flow.outputStream -cnotmatch '^Custom-[A-Za-z][A-Za-z0-9_]{0,96}_CL$' -or
             @($flow.destinations).Count -ne 1 -or $flow.destinations[0] -cne $dcr.properties.destinations.logAnalytics[0].name) {
-            throw 'Every per-instance DCR data flow must route to the configured source table and Log Analytics destination.'
+            throw 'Every per-instance DCR data flow must route to a Custom-<table>_CL output and the same Log Analytics destination.'
+        }
+        $outputTable = $flow.outputStream.Substring('Custom-'.Length)
+        if ($outputTable -cnotin $outputTables) {
+            if ($outputTable -in $outputTables) {
+                throw "Per-instance DCR output '$($flow.outputStream)' differs from another output only by case."
+            }
+            $outputTables += $outputTable
         }
         foreach ($stream in $flow.streams) {
             if ($stream -cnotin @($dcr.properties.streamDeclarations.PSObject.Properties.Name)) {
                 throw "DCR data flow references undeclared input stream '$stream'."
             }
         }
-        $flow.outputStream = "[[variables('outputStreamName')]"
+        if ($outputTable -ceq $DeploymentConfig.tableName) {
+            $flow.outputStream = "[[variables('outputStreamName')]"
+        }
         if (@($attribution.PSObject.Properties).Count -gt 0) {
             $transformVariable = "perInstanceSourceTransform$($sourceTransforms.Count)"
             $sourceTransforms[$transformVariable] = $flow.transformKql
@@ -202,6 +234,12 @@ function CreatePerInstanceStorageAccountBlobContainerResourceProperties {
                 -Attribution $attribution -TransformVariableName $transformVariable
         }
     }
+    if ($DeploymentConfig.tableName -cnotin $outputTables) {
+        throw "Per-instance DCR must route to the primary table '$($DeploymentConfig.tableName)'."
+    }
+    $additionalTables = @($outputTables | Where-Object { $_ -cne $DeploymentConfig.tableName })
+    $tables = @(Get-PerInstanceStorageTables -TableFilePaths $CcpItem.PerInstanceTableFilePaths `
+        -OutputTables (@($DeploymentConfig.tableName) + $additionalTables) -Attribution $attribution)
 
     $template = $TemplateContentConnections.properties.mainTemplate
     foreach ($parameter in $InstructionParameters.PSObject.Properties) {
@@ -265,14 +303,27 @@ function CreatePerInstanceStorageAccountBlobContainerResourceProperties {
     $variables['tableResourceId'] = "[[resourceId('Microsoft.OperationalInsights/workspaces/tables', parameters('innerWorkspace'), variables('tableName'))]"
     $variables['nestedDeploymentName'] = "[[format('{0}-{1}-storage', variables('resourcePrefix'), variables('instanceKey'))]"
     $variables['nestedDeploymentId'] = "[[resourceId($storageScope, 'Microsoft.Resources/deployments', variables('nestedDeploymentName'))]"
+    if ($additionalTables.Count -gt 0) {
+        $variables['additionalTableNames'] = @($additionalTables | ForEach-Object { $_.ToLowerInvariant() })
+        $variables['tableValidationName'] = "[[format('{0}-{1}-tables', variables('resourcePrefix'), variables('instanceKey'))]"
+    }
     $template.variables = $variables
 
-    $table.name = "[[concat(parameters('innerWorkspace'), '/', variables('tableName'))]"
-    $table.properties.schema.name = "[[variables('tableName')]"
-    $table | Add-Member -NotePropertyName 'location' -NotePropertyValue "[parameters('workspace-location')]" -Force
-    # Match Get-ArmResource's deployment API policy. Source schemas/transforms
-    # are authoritative, but obsolete/private-preview authoring APIs are not.
-    $table | Add-Member -NotePropertyName 'apiVersion' -NotePropertyValue '2022-10-01' -Force
+    $tableDependencies = @("[[variables('tableResourceId')]")
+    foreach ($table in $tables) {
+        $name = $table.name
+        if ($name -ceq $DeploymentConfig.tableName) {
+            $table.name = "[[concat(parameters('innerWorkspace'), '/', variables('tableName'))]"
+            $table.properties.schema.name = "[[variables('tableName')]"
+        }
+        else {
+            $table.name = "[[concat(parameters('innerWorkspace'), '/$name')]"
+            $tableDependencies += "[[resourceId('Microsoft.OperationalInsights/workspaces/tables', parameters('innerWorkspace'), '$name')]"
+        }
+        $table | Add-Member -NotePropertyName 'location' -NotePropertyValue "[parameters('workspace-location')]" -Force
+        # Match Get-ArmResource's deployment API policy, not the source API version.
+        $table | Add-Member -NotePropertyName 'apiVersion' -NotePropertyValue '2022-10-01' -Force
+    }
     $dce = [ordered]@{
         type = 'Microsoft.Insights/dataCollectionEndpoints'
         apiVersion = '2022-06-01'
@@ -286,9 +337,9 @@ function CreatePerInstanceStorageAccountBlobContainerResourceProperties {
     $dcr.properties | Add-Member -NotePropertyName 'dataCollectionEndpointId' -NotePropertyValue "[[variables('dceResourceId')]" -Force
     $dcr.properties.destinations.logAnalytics[0] | Add-Member -NotePropertyName 'workspaceResourceId' -NotePropertyValue "[[variables('workspaceResourceId')]" -Force
     $dcr | Add-Member -NotePropertyName 'dependsOn' -NotePropertyValue @(
-        @($dcr.dependsOn | Where-Object { $null -ne $_ }) + @("[[variables('dceResourceId')]", "[[variables('tableResourceId')]") | Select-Object -Unique
+        @($dcr.dependsOn | Where-Object { $null -ne $_ }) + @("[[variables('dceResourceId')]") + $tableDependencies | Select-Object -Unique
     ) -Force
-    $template.resources += @($table, $dce, $dcr)
+    $template.resources += $tables + @($dce, $dcr)
     if ($DeploymentConfig.enableDcrLogErrors -eq $true) {
         $template.resources += [ordered]@{
             type = 'Microsoft.Insights/diagnosticSettings'
@@ -311,6 +362,44 @@ function CreatePerInstanceStorageAccountBlobContainerResourceProperties {
     $storageDeployment.subscriptionId = "[[trim(parameters('StorageAccountSubscription'))]"
     $storageDeployment.resourceGroup = "[[trim(parameters('StorageAccountResourceGroupName'))]"
     $template.resources += $storageDeployment
+
+    if ($additionalTables.Count -gt 0) {
+        # TableName is set at Connect time. Reject collisions before changing either destination or storage.
+        $template.resources += [ordered]@{
+            type = 'Microsoft.Resources/deployments'
+            apiVersion = '2025-04-01'
+            name = "[[variables('tableValidationName')]"
+            properties = @{
+                mode = 'Incremental'
+                expressionEvaluationOptions = @{ scope = 'inner' }
+                parameters = @{
+                    primaryTableNameIsDistinct = @{
+                        value = "[[not(contains(variables('additionalTableNames'), toLower(variables('tableName'))))]"
+                    }
+                }
+                template = @{
+                    '$schema' = 'https://schema.management.azure.com/schemas/2019-04-01/deploymentTemplate.json#'
+                    contentVersion = '1.0.0.0'
+                    parameters = @{
+                        primaryTableNameIsDistinct = @{
+                            type = 'bool'
+                            allowedValues = @($true)
+                            metadata = @{ description = 'TableName must not match an additional DCR output table.' }
+                        }
+                    }
+                    resources = @()
+                }
+            }
+        }
+        $validationDependency = "[[resourceId('Microsoft.Resources/deployments', variables('tableValidationName'))]"
+        foreach ($table in $tables) {
+            $table | Add-Member -NotePropertyName 'dependsOn' -NotePropertyValue @(
+                @($table.dependsOn | Where-Object { $null -ne $_ }) + $validationDependency | Select-Object -Unique
+            ) -Force
+        }
+        $dce['dependsOn'] = @($validationDependency)
+        $storageDeployment['dependsOn'] = @($validationDependency)
+    }
 
     $ArmResource.name = "[[concat(parameters('innerWorkspace'), '/Microsoft.SecurityInsights/', variables('connectorName'))]"
     $ArmResource.properties.dataType = "[[variables('tableName')]"
