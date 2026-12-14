@@ -1053,7 +1053,7 @@ function createCCPConnectorResources($contentResourceDetails, $dataFileMetadata,
             # ADDS tables that THIS connector's own DCR references but that are not already present
             # in THIS connector's contentTemplate. A connector that already contains all of its
             # referenced tables is left byte-for-byte unchanged.
-            if ($ccpDict.Count -gt 1 -and $null -ne $ccpItem.DCRFilePath -and $ccpItem.DCRFilePath -ne '') {
+            if (-not $isPerInstance -and $ccpDict.Count -gt 1 -and $null -ne $ccpItem.DCRFilePath -and $ccpItem.DCRFilePath -ne '') {
                 $dcrFileContentForTables = ReadFileContent -filePath $ccpItem.DCRFilePath
                 if ($null -ne $dcrFileContentForTables) {
                     # Collect the table names referenced by this connector's DCR dataFlows.
