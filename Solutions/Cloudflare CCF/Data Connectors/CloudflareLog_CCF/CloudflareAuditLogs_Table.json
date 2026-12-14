@@ -15,12 +15,12 @@
                 {
                     "name": "CloudflareAccountId",
                     "type": "string",
-                    "description": "Cloudflare account ID configured on the Sentinel collector."
+                    "description": "Cloudflare account ID configured on the Microsoft Sentinel collector."
                 },
                 {
                     "name": "CloudflareAccountName",
                     "type": "string",
-                    "description": "Cloudflare account label configured on the Sentinel collector."
+                    "description": "Cloudflare account label configured on the Microsoft Sentinel collector."
                 },
                 {
                     "name": "AccountID",
