@@ -388,6 +388,12 @@ function CreatePerInstanceStorageAccountBlobContainerResourceProperties {
                         }
                     }
                     resources = @()
+                    outputs = @{
+                        primaryTableNameIsDistinct = @{
+                            type = 'bool'
+                            value = "[[parameters('primaryTableNameIsDistinct')]"
+                        }
+                    }
                 }
             }
         }

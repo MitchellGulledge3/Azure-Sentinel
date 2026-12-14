@@ -511,6 +511,7 @@ $tests = [ordered]@{
         Assert-Equal $validation[0].properties.parameters.primaryTableNameIsDistinct.value `
             "[[not(contains(variables('additionalTableNames'), toLower(variables('tableName'))))]"
         Assert-Equal $validation[0].properties.template.parameters.primaryTableNameIsDistinct.allowedValues @($true)
+        Assert-Equal $validation[0].properties.template.outputs.primaryTableNameIsDistinct.value "[[parameters('primaryTableNameIsDistinct')]"
         foreach ($type in @('Microsoft.OperationalInsights/workspaces/tables', 'Microsoft.Insights/dataCollectionEndpoints', 'Microsoft.Resources/deployments')) {
             $resources = @($connection.resources | Where-Object { $_.type -eq $type -and $_.name -ne $validation[0].name })
             foreach ($resource in $resources) {
