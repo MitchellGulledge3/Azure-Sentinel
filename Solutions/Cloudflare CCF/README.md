@@ -1,4 +1,4 @@
-# Cloudflare CCF combined connector reference
+# Cloudflare CCF 3.3.0 connector reference
 
 > Reference implementation for partner review. Do not merge, publish, or deploy
 > to production solely because local checks pass. Deployment and ingestion tests
@@ -11,30 +11,19 @@ cloud enablement is outside this change.
 
 ## Qualification status
 
-The 3.3.0 audit split is a **source-only reference**, not a deployable package.
-The current per-instance packager supports one output table per collector. It
-must be extended to generate both tables and their DCR dependencies while
-keeping `TableName` as a non-audit-only override. The checked-in 3.2.0 package
-predates the split and must not be used to demonstrate it.
+The [3.3.0 reference package](Package/3.3.0.zip) was installed in a lab.
+A `ManagedServicePrincipal` Blob collector delivered records to both canonical
+tables. The live DCR's input schema and both transforms matched the package
+after substituting the configured account values. The observed batch contained
+audit IDs in `CloudflareAuditLogs_CL` and no legacy audit IDs in `CloudflareV2_CL`.
 
-The 3.2.0 baseline is also **not yet end-to-end qualified**. Local generator,
-schema, and package checks passed, but the live first-party connection test was
-blocked by `BLB40011`.
-
-Storage diagnostics showed the connectivity check authenticating as the legacy
-application `4f05ce56-95b6-4612-9d98-a45c8cc33f9f`, while the submitted connector
-specified `ManagedServicePrincipal` and permissions were assigned to the intended
-first-party application `7ae5462d-d9d1-42f6-93ca-198d7b0ca997`. Engineering must
-confirm the supported authentication/API contract and rollout requirements.
-This observation concerns the connectivity check; it does not establish how a
-successfully created first-party collector would authenticate during ingestion.
-
-The managed-identity storage topology, table, and DCR deployed, but no new
-Cloudflare test events were ingested and the existing test collectors were not
-migrated. Earlier successful tests of the separate legacy reference are not
-qualification evidence for this package. Do not mask this blocker by granting
-the legacy application access, weakening validation, or treating structural
-checks as a successful first-party ingestion test.
+This verifies the Blob-to-table path in one configuration. It does not establish
+Cloudflare-side delivery, source-to-table deduplication, a collector migration,
+all dataset combinations, or first-party authentication availability in other
+tenants. Earlier connection attempts failed with `BLB40011`; use the supported
+Connect flow to resolve the correct principal and verify Storage access in the
+target environment. Do not copy lab principal IDs, grant the legacy application
+access to get past a failed first-party check, or weaken connector validation.
 
 ## What changes together
 
@@ -45,7 +34,7 @@ checks as a successful first-party ingestion test.
 | [DCR](Data%20Connectors/CloudflareLog_CCF/CloudflareLog_DCR.json) | Authoritative input schema and transformation. The per-instance generator supplies configured account attribution, rather than trusting those fields in the blob payload. |
 | [Table schema](Data%20Connectors/CloudflareLog_CCF/CloudflareLog_Table.json) | All 498 output columns, including two collector-attribution columns, have descriptions. |
 | [Audit table schema](Data%20Connectors/CloudflareLog_CCF/CloudflareAuditLogs_Table.json) | Audit Logs v2 fields, legacy-only audit fields, and the same configured account attribution. |
-| [Packaging tools](../../Tools/Create-Azure-Sentinel-Solution/) | Generate isolated per-instance resources and the first-party/managed-identity storage topology. These shared changes are part of the reference, not optional files to omit when rebuilding. |
+| [Packaging tools](../../Tools/Create-Azure-Sentinel-Solution/) | Generate both output tables and their DCR dependencies, preserve the routing transforms, and keep `TableName` as a non-audit-only override. These shared changes are required when rebuilding. |
 | [Parameterless ASIM parser](../../Parsers/ASimWebSession/Parsers/ASimWebSessionCloudflareOne.yaml) and [filtering ASIM parser](../../Parsers/ASimWebSession/Parsers/vimWebSessionCloudflareOne.yaml) | Preserve configured account identity in `DvcScopeId` and `DvcScope`, with a native `AccountID` fallback for older table schemas. |
 
 ### Audit routing
@@ -65,6 +54,11 @@ for v2 or `When` for legacy if audit `TimeGenerated` should reflect event time.
 The audit table retains the source timestamp as text and falls back to ingestion
 time only when it cannot parse that timestamp.
 
+For delayed audit batches, use `ingestion_time()` to check delivery freshness;
+the connector's last-data query uses event time. The default connector queries,
+parser, and workbook target the canonical table and do not discover a custom
+`TableName` override. Query any override table explicitly.
+
 ### Identity and isolation
 
 - Each immutable account/storage-container/workspace identity gets its own
@@ -74,13 +68,16 @@ time only when it cannot parse that timestamp.
 - Event Grid system topics are shared at storage-account scope. When a topic
   already exists, supply its name and verify that its source is the selected
   storage account.
-- The Microsoft first-party collector application ID is
+- The configured Microsoft first-party collector application ID is
   `7ae5462d-d9d1-42f6-93ca-198d7b0ca997`. Use the enterprise application's
   **object ID in the target tenant**, not the application ID or another tenant's
-  object ID, for `principalId`.
+  object ID, for `principalId`. Use the connector's consent flow rather than
+  substituting a principal from a different deployment.
 - Collector access is Storage Blob Data Reader on the selected container and
-  Storage Queue Data Contributor on its queues. Event Grid's topic identity
-  separately needs Storage Queue Data Message Sender on the storage account.
+  Storage Queue Data Contributor on its queues. The generated first-party grants
+  use the `2022-04-01` role assignment API with `principalType: ServicePrincipal`.
+  Event Grid's topic identity separately needs Storage Queue Data Message Sender
+  on the storage account.
 - `UseExistingRoleAssignment` applies only to the Event Grid sender grant. It
   does not waive the collector's required permissions.
 - Cloudflare Logpush's ability to write blobs is a third, separate permission
@@ -96,14 +93,13 @@ time only when it cannot parse that timestamp.
 2. Review the account identity, folder selection, permissions, and table
    descriptions against the Cloudflare datasets you support. Keep the literal
    connector definition ID `CloudflareDefinition`.
-3. Once the packager supports both outputs, run the shared storage-generator
-   regression tests, then build with the V3.1 entry point and validate the
-   generated artifacts. To build 3.3.0 from the recorded 3.2.0 baseline:
+3. Run the shared storage-generator regression tests, then build with the V3.1
+   entry point and validate the generated artifacts. To rebuild version 3.3.0:
 
    ```powershell
    pwsh -NoProfile -File Tools/Create-Azure-Sentinel-Solution/V3/createSolutionV3_1.ps1 `
      -SolutionDataFolderPath "Solutions/Cloudflare CCF/Data" `
-     -VersionMode local -VersionBump minor
+     -VersionMode local -VersionBump none -TargetVersion 3.3.0
    ```
 
    Only if V3.1 generated the candidate, run validation without rebuilding it:

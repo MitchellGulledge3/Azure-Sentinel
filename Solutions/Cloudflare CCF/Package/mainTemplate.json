@@ -35,17 +35,52 @@
       "metadata": {
         "description": "Name for the workbook"
       }
+    },
+    "DeployAnalyticsRule": {
+      "type": "bool",
+      "defaultValue": true,
+      "metadata": {
+        "description": "Deploy the Microsoft Sentinel analytic rules carried by this solution (ContentKind AnalyticsRule and its AnalyticsRuleTemplate registration face)."
+      }
+    },
+    "DeployWorkbook": {
+      "type": "bool",
+      "defaultValue": true,
+      "metadata": {
+        "description": "Deploy the Microsoft Sentinel workbook content and its Content Hub registration carried by this solution (ContentKind Workbook and WorkbookTemplate)."
+      }
+    },
+    "DeployDataConnector": {
+      "type": "bool",
+      "defaultValue": true,
+      "metadata": {
+        "description": "Deploy the data connectors carried by this solution, together with their metadata and catalog entries (ContentKind DataConnector, ResourceDataConnector and DataType)."
+      }
+    },
+    "DeployHuntingQuery": {
+      "type": "bool",
+      "defaultValue": true,
+      "metadata": {
+        "description": "Deploy the Microsoft Sentinel hunting queries carried by this solution."
+      }
+    },
+    "DeployParser": {
+      "type": "bool",
+      "defaultValue": true,
+      "metadata": {
+        "description": "Deploy the parsers and their registrations carried by this solution."
+      }
     }
   },
   "variables": {
     "email": "support@cloudflare.com",
     "_email": "[variables('email')]",
     "_solutionName": "Cloudflare CCF",
-    "_solutionVersion": "3.2.0",
+    "_solutionVersion": "3.3.0",
     "solutionId": "cloudflare.azure-sentinel-solution-cloudflare-ccf",
     "_solutionId": "[variables('solutionId')]",
     "workspaceResourceId": "[resourceId('microsoft.OperationalInsights/Workspaces', parameters('workspace'))]",
-    "dataConnectorCCPVersion": "3.2.0",
+    "dataConnectorCCPVersion": "3.3.0",
     "_dataConnectorContentIdConnectorDefinition1": "CloudflareDefinition",
     "dataConnectorTemplateNameConnectorDefinition1": "[concat(parameters('workspace'),'-dc-',uniquestring(variables('_dataConnectorContentIdConnectorDefinition1')))]",
     "_dataConnectorContentIdConnections1": "CloudflareDefinitionConnections",
@@ -215,25 +250,33 @@
                   "id": "CloudflareDefinition",
                   "title": "Cloudflare (Using Blob Container) (via Codeless Connector Framework)",
                   "publisher": "Microsoft",
-                  "descriptionMarkdown": "The Cloudflare data connector ingests Cloudflare Logpush data from Azure Blob Storage into Microsoft Sentinel. Add separate collectors for Cloudflare accounts and storage containers in one workspace, with account attribution on each ingested record. The collector uses the Microsoft first-party application, and Event Grid delivers notifications using a managed identity. Refer to the [Cloudflare Logs documentation](https://developers.cloudflare.com/logs/about/) for more information.",
+                  "descriptionMarkdown": "The Cloudflare data connector ingests Cloudflare Logpush data from Azure Blob Storage into Microsoft Sentinel. Each collector sends one input stream to a data collection rule that routes audit events to CloudflareAuditLogs_CL and other events to CloudflareV2_CL by default. Add separate collectors for Cloudflare accounts and storage containers in one workspace, with account attribution on each ingested record. The collector uses the Microsoft first-party application, and Event Grid delivers notifications using a managed identity. Refer to the [Cloudflare Logs documentation](https://developers.cloudflare.com/logs/about/) for more information.",
                   "graphQueriesTableName": "CloudflareV2_CL",
                   "graphQueries": [
                     {
-                      "metricName": "Total events received",
-                      "legend": "Cloudflare logs",
+                      "metricName": "Non-audit events received",
+                      "legend": "Cloudflare non-audit logs",
                       "baseQuery": "{{graphQueriesTableName}}"
                     }
                   ],
                   "sampleQueries": [
                     {
-                      "description": "Cloudflare events by configured account",
+                      "description": "Cloudflare non-audit events by configured account",
                       "query": "{{graphQueriesTableName}}\n| summarize Events = count(), LastEvent = max(TimeGenerated) by CloudflareAccountId, CloudflareAccountName"
+                    },
+                    {
+                      "description": "Cloudflare audit events by configured account",
+                      "query": "CloudflareAuditLogs_CL\n| summarize Events = count(), LastEvent = max(TimeGenerated) by CloudflareAccountId, CloudflareAccountName"
                     }
                   ],
                   "dataTypes": [
                     {
                       "name": "{{graphQueriesTableName}}",
                       "lastDataReceivedQuery": "{{graphQueriesTableName}}\n| summarize Time = max(TimeGenerated)\n| where isnotempty(Time)"
+                    },
+                    {
+                      "name": "CloudflareAuditLogs_CL",
+                      "lastDataReceivedQuery": "CloudflareAuditLogs_CL\n| summarize Time = max(TimeGenerated)\n| where isnotempty(Time)"
                     }
                   ],
                   "connectivityCriteria": [
@@ -290,7 +333,7 @@
                   "instructionSteps": [
                     {
                       "title": "1. Prepare Azure Storage and Cloudflare Logpush",
-                      "description": "Create a storage account and private blob container, then configure Cloudflare Logpush to write gzip-compressed JSON logs there. Follow [Create a storage account](https://learn.microsoft.com/azure/storage/common/storage-account-create), [Create a container](https://learn.microsoft.com/azure/storage/blobs/blob-containers-portal), and [Configure the Cloudflare Azure destination](https://developers.cloudflare.com/logs/logpush/logpush-job/enable-destinations/azure/)."
+                      "description": "Create a storage account and private blob container, then configure Cloudflare Logpush to write gzip-compressed JSON logs there. Audit and non-audit jobs for the same account can share the container. Include AuditLogID in Audit Logs v2 jobs or ID in legacy Audit Logs jobs so the data collection rule can identify those records. Follow [Create a storage account](https://learn.microsoft.com/azure/storage/common/storage-account-create), [Create a container](https://learn.microsoft.com/azure/storage/blobs/blob-containers-portal), and [Configure the Cloudflare Azure destination](https://developers.cloudflare.com/logs/logpush/logpush-job/enable-destinations/azure/)."
                     },
                     {
                       "title": "2. Add and review Cloudflare collectors",
@@ -480,8 +523,8 @@
                                   {
                                     "type": "Textbox",
                                     "parameters": {
-                                      "label": "Custom log table name (optional)",
-                                      "description": "Leave blank for CloudflareV2_CL. Collectors with the same table name share that table. The default connector queries use CloudflareV2_CL; adjust queries when selecting another table.",
+                                      "label": "Non-audit log table name (optional)",
+                                      "description": "Leave blank for CloudflareV2_CL. This setting does not change the CloudflareAuditLogs_CL destination. Collectors with the same non-audit table name share that table. Adjust non-audit queries if you select another table.",
                                       "type": "text",
                                       "name": "TableName",
                                       "validations": {
@@ -501,7 +544,8 @@
                   ],
                   "isConnectivityCriteriasMatchSome": false
                 }
-              }
+              },
+              "condition": "[parameters('DeployDataConnector')]"
             },
             {
               "name": "[concat(parameters('workspace'),'/Microsoft.SecurityInsights/',concat('DataConnector-', variables('_dataConnectorContentIdConnectorDefinition1')))]",
@@ -3051,7 +3095,8 @@
         "packageId": "[variables('_solutionId')]",
         "contentSchemaVersion": "3.0.0",
         "version": "[variables('dataConnectorCCPVersion')]"
-      }
+      },
+      "condition": "[parameters('DeployDataConnector')]"
     },
     {
       "name": "[concat(parameters('workspace'),'/Microsoft.SecurityInsights/',variables('_dataConnectorContentIdConnectorDefinition1'))]",
@@ -3064,25 +3109,33 @@
           "id": "CloudflareDefinition",
           "title": "Cloudflare (Using Blob Container) (via Codeless Connector Framework)",
           "publisher": "Microsoft",
-          "descriptionMarkdown": "The Cloudflare data connector ingests Cloudflare Logpush data from Azure Blob Storage into Microsoft Sentinel. Add separate collectors for Cloudflare accounts and storage containers in one workspace, with account attribution on each ingested record. The collector uses the Microsoft first-party application, and Event Grid delivers notifications using a managed identity. Refer to the [Cloudflare Logs documentation](https://developers.cloudflare.com/logs/about/) for more information.",
+          "descriptionMarkdown": "The Cloudflare data connector ingests Cloudflare Logpush data from Azure Blob Storage into Microsoft Sentinel. Each collector sends one input stream to a data collection rule that routes audit events to CloudflareAuditLogs_CL and other events to CloudflareV2_CL by default. Add separate collectors for Cloudflare accounts and storage containers in one workspace, with account attribution on each ingested record. The collector uses the Microsoft first-party application, and Event Grid delivers notifications using a managed identity. Refer to the [Cloudflare Logs documentation](https://developers.cloudflare.com/logs/about/) for more information.",
           "graphQueriesTableName": "CloudflareV2_CL",
           "graphQueries": [
             {
-              "metricName": "Total events received",
-              "legend": "Cloudflare logs",
+              "metricName": "Non-audit events received",
+              "legend": "Cloudflare non-audit logs",
               "baseQuery": "{{graphQueriesTableName}}"
             }
           ],
           "sampleQueries": [
             {
-              "description": "Cloudflare events by configured account",
+              "description": "Cloudflare non-audit events by configured account",
               "query": "{{graphQueriesTableName}}\n| summarize Events = count(), LastEvent = max(TimeGenerated) by CloudflareAccountId, CloudflareAccountName"
+            },
+            {
+              "description": "Cloudflare audit events by configured account",
+              "query": "CloudflareAuditLogs_CL\n| summarize Events = count(), LastEvent = max(TimeGenerated) by CloudflareAccountId, CloudflareAccountName"
             }
           ],
           "dataTypes": [
             {
               "name": "{{graphQueriesTableName}}",
               "lastDataReceivedQuery": "{{graphQueriesTableName}}\n| summarize Time = max(TimeGenerated)\n| where isnotempty(Time)"
+            },
+            {
+              "name": "CloudflareAuditLogs_CL",
+              "lastDataReceivedQuery": "CloudflareAuditLogs_CL\n| summarize Time = max(TimeGenerated)\n| where isnotempty(Time)"
             }
           ],
           "connectivityCriteria": [
@@ -3139,7 +3192,7 @@
           "instructionSteps": [
             {
               "title": "1. Prepare Azure Storage and Cloudflare Logpush",
-              "description": "Create a storage account and private blob container, then configure Cloudflare Logpush to write gzip-compressed JSON logs there. Follow [Create a storage account](https://learn.microsoft.com/azure/storage/common/storage-account-create), [Create a container](https://learn.microsoft.com/azure/storage/blobs/blob-containers-portal), and [Configure the Cloudflare Azure destination](https://developers.cloudflare.com/logs/logpush/logpush-job/enable-destinations/azure/)."
+              "description": "Create a storage account and private blob container, then configure Cloudflare Logpush to write gzip-compressed JSON logs there. Audit and non-audit jobs for the same account can share the container. Include AuditLogID in Audit Logs v2 jobs or ID in legacy Audit Logs jobs so the data collection rule can identify those records. Follow [Create a storage account](https://learn.microsoft.com/azure/storage/common/storage-account-create), [Create a container](https://learn.microsoft.com/azure/storage/blobs/blob-containers-portal), and [Configure the Cloudflare Azure destination](https://developers.cloudflare.com/logs/logpush/logpush-job/enable-destinations/azure/)."
             },
             {
               "title": "2. Add and review Cloudflare collectors",
@@ -3329,8 +3382,8 @@
                           {
                             "type": "Textbox",
                             "parameters": {
-                              "label": "Custom log table name (optional)",
-                              "description": "Leave blank for CloudflareV2_CL. Collectors with the same table name share that table. The default connector queries use CloudflareV2_CL; adjust queries when selecting another table.",
+                              "label": "Non-audit log table name (optional)",
+                              "description": "Leave blank for CloudflareV2_CL. This setting does not change the CloudflareAuditLogs_CL destination. Collectors with the same non-audit table name share that table. Adjust non-audit queries if you select another table.",
                               "type": "text",
                               "name": "TableName",
                               "validations": {
@@ -3350,7 +3403,8 @@
           ],
           "isConnectivityCriteriasMatchSome": false
         }
-      }
+      },
+      "condition": "[parameters('DeployDataConnector')]"
     },
     {
       "name": "[concat(parameters('workspace'),'/Microsoft.SecurityInsights/',concat('DataConnector-', variables('_dataConnectorContentIdConnectorDefinition1')))]",
@@ -3385,7 +3439,8 @@
             }
           ]
         }
-      }
+      },
+      "condition": "[parameters('DeployDataConnector')]"
     },
     {
       "type": "Microsoft.OperationalInsights/workspaces/providers/contentTemplates",
@@ -3479,7 +3534,8 @@
           },
           "variables": {
             "_dataConnectorContentIdConnections1": "[variables('_dataConnectorContentIdConnections1')]",
-            "perInstanceSourceTransform0": "source | extend TimeGenerated = now(), NELType = Type, CloudflareAccountId = '', CloudflareAccountName = '' | project-away Type | project TimeGenerated, CloudflareAccountId, CloudflareAccountName, NELType, AccountID, BytesReceived, BytesSent, ClientTCPHandshakeDurationMs, ClientTLSCipher, ClientTLSHandshakeDurationMs, ClientTLSVersion, ConnectionCloseReason, ConnectionReuse, DestinationTunnelID, DetectedProtocol, DeviceID, DeviceName, EgressColoName, EgressIP, EgressPort, EgressRuleID, EgressRuleName, Email, IngressColoName, Offramp, OriginIP, OriginPort, OriginTLSCertificateIssuer, OriginTLSCertificateValidationResult, OriginTLSCipher, OriginTLSVersion, Protocol, RegistrationID, RuleEvaluationDurationMs, SessionEndTime, SessionID, SessionStartTime, SourceIP, SourceInternalIP, SourcePort, UserID, CPUTimeMs, DispatchNamespace, Entrypoint, Event, EventTimestampMs, EventType, Exceptions, Logs, Outcome, ScriptName, ScriptTags, ScriptVersion, WallTimeMs, ClientAddress, Error, PTY, Payload, ProgramFinishDatetime, ProgramID, ProgramStartDatetime, ProgramType, ServerAddress, SessionFinishDatetime, SessionStartDatetime, TargetID, UserEmail, Username, Body, BodyLength, DestAddr, Headers, Host, Method, Password, R2Path, Referrer, SinkholeID, SrcAddr, Timestamp, URI, URL, UserAgent, AttackCampaignID, AttackID, AttackVector, ColoCity, ColoCode, ColoCountry, ColoGeoHash, ColoName, Datetime, DestinationASN, DestinationASNName, DestinationCountry, DestinationGeoHash, DestinationPort, Direction, GREChecksum, GREEtherType, GREHeaderLength, GREKey, GRESequenceNumber, GREVersion, ICMPChecksum, ICMPCode, ICMPType, IPDestinationAddress, IPDestinationSubnet, IPFragmentOffset, IPHeaderLength, IPMoreFragments, IPProtocol, IPProtocolName, IPSourceAddress, IPSourceSubnet, IPTTL, IPTTLBuckets, IPTotalLength, IPTotalLengthBuckets, IPv4Checksum, IPv4DSCP, IPv4DontFragment, IPv4ECN, IPv4Identification, IPv4Options, IPv6DSCP, IPv6ECN, IPv6ExtensionHeaders, IPv6FlowLabel, IPv6Identification, MitigationReason, MitigationScope, MitigationSystem, ProtocolState, RuleID, RuleName, RulesetID, RulesetOverrideID, SampleInterval, SourceASN, SourceASNName, SourceCountry, SourceGeoHash, TCPAcknowledgementNumber, TCPChecksum, TCPDataOffset, TCPFlags, TCPFlagsString, TCPMSS, TCPOptions, TCPSACKBlocks, TCPSACKPermitted, TCPSequenceNumber, TCPTimestampECR, TCPTimestampValue, TCPUrgentPointer, TCPWindowScale, TCPWindowSize, UDPChecksum, UDPPayloadLength, Verdict, Action, DestinationIP, SignatureID, SignatureMessage, SignatureRevision, ApplicationIDs, ApplicationNames, CategoryIDs, CategoryNames, DestinationIPContinentCode, DestinationIPCountryCode, OverrideIP, OverridePort, PolicyID, PolicyName, ProxyEndpoint, SNI, SourceIPContinentCode, SourceIPCountryCode, TransportProtocol, VirtualNetworkID, VirtualNetworkName, BlockedFileHash, BlockedFileName, BlockedFileReason, BlockedFileSize, BlockedFileType, DownloadMatchedDlpProfileEntries, DownloadMatchedDlpProfiles, DownloadedFileNames, FileInfo, ForensicCopyStatus, HTTPHost, HTTPMethod, HTTPStatusCode, HTTPVersion, IsIsolated, PrivateAppAUD, Quarantined, RedirectTargetURI, Referer, RequestID, UntrustedCertificateAction, UploadMatchedDlpProfileEntries, UploadMatchedDlpProfiles, UploadedFileNames, AuthoritativeNameServerIPs, CNAMECategoryIDs, CNAMECategoryNames, CNAMEs, CNAMEsReversed, ColoID, CustomResolveDurationMs, CustomResolverAddress, CustomResolverPolicyID, CustomResolverPolicyName, CustomResolverResponse, DoHSubdomain, DoTSubdomain, DstIP, DstPort, EDEErrors, InitialCategoryIDs, InitialCategoryNames, InitialResolvedIPs, InternalDNSFallbackStrategy, InternalDNSRCode, InternalDNSViewID, InternalDNSZoneID, IsResponseCached, Location, LocationID, MatchedCategoryIDs, MatchedCategoryNames, MatchedIndicatorFeedIDs, MatchedIndicatorFeedNames, QueryCategoryIDs, QueryCategoryNames, QueryID, QueryIndicatorFeedIDs, QueryIndicatorFeedNames, QueryName, QueryNameReversed, QuerySize, QueryType, QueryTypeName, RCode, RData, RequestContextCategoryIDs, RequestContextCategoryNames, ResolvedIPCategoryIDs, ResolvedIPCategoryNames, ResolvedIPContinentCodes, ResolvedIPCountryCodes, ResolverDecision, ResourceRecords, ResourceRecordsJSON, SrcIP, SrcIPContinentCode, SrcIPCountryCode, SrcPort, TimeZone, TimeZoneInferredMethod, AlertID, AlertReasons, Attachments, CC, CCName, FinalDisposition, From, FromName, Links, MessageDeliveryMode, MessageID, Origin, OriginalSender, ReplyTo, ReplyToName, SMTPEnvelopeFrom, SMTPEnvelopeTo, SMTPHeloServerIP, SMTPHeloServerIPAsName, SMTPHeloServerIPAsNumber, SMTPHeloServerIPGeo, SMTPHeloServerName, Subject, ThreatCategories, To, ToName, ClientResponseCode, ClusterID, EDNSSubnet, EDNSSubnetLength, QueryDO, QueryRD, QueryTCP, ResponseCached, ResponseCachedStale, ResponseReason, UpstreamIP, UpstreamResponseCode, UpstreamResponseTimeMs, ForensicCopyID, GatewayRequestID, Phase, TriggeredRuleID, ClientVersion, DeviceManufacturer, DeviceModel, DeviceSerialNumber, DeviceType, OSVersion, PostureCheckName, PostureCheckType, PostureEvaluatedResult, PostureExpectedJSON, PostureReceivedJSON, UserUID, AssetDisplayName, AssetExternalID, AssetLink, AssetMetadata, DetectedTimestamp, FindingTypeDisplayName, FindingTypeID, FindingTypeSeverity, InstanceID, IntegrationDisplayName, IntegrationID, IntegrationPolicyVendor, Decision, DomainName, ActionResult, ActionType, ActorEmail, ActorID, ActorIP, ActorType, ID, Interface, Metadata, NewValue, OldValue, OwnerID, ResourceID, ResourceType, When, Allowed, AppDomain, AppUUID, Connection, Country, CreatedAt, IPAddress, PurposeJustificationPrompt, PurposeJustificationResponse, RayID, TemporaryAccessApprovers, TemporaryAccessDuration, ClientASN, ClientASNDescription, ClientCountry, ClientIP, ClientIPClass, ClientRefererHost, ClientRefererPath, ClientRefererQuery, ClientRefererScheme, ClientRequestHost, ClientRequestMethod, ClientRequestPath, ClientRequestProtocol, ClientRequestQuery, ClientRequestScheme, ClientRequestUserAgent, ContentScanObjResults, ContentScanObjSizes, ContentScanObjTypes, Description, EdgeColoCode, EdgeResponseStatus, Kind, LeakedCredentialCheckResult, MatchIndex, OriginResponseStatus, OriginatorRayID, Ref, BotDetectionIDs, BotDetectionTags, BotScore, BotScoreSrc, BotTags, CacheCacheStatus, CacheReserveUsed, CacheResponseBytes, CacheResponseStatus, CacheTieredFill, ClientCity, ClientDeviceType, ClientLatitude, ClientLongitude, ClientMTLSAuthCertFingerprint, ClientMTLSAuthStatus, ClientRegionCode, ClientRequestBytes, ClientRequestReferer, ClientRequestSource, ClientRequestURI, ClientSSLCipher, ClientSSLProtocol, ClientSrcPort, ClientTCPRTTMs, ClientXRequestedWith, Cookies, EdgeCFConnectingO2O, EdgeColoID, EdgeEndTimestamp, EdgePathingOp, EdgePathingSrc, EdgePathingStatus, EdgeRequestHost, EdgeResponseBodyBytes, EdgeResponseBytes, EdgeResponseCompressionRatio, EdgeResponseContentType, EdgeServerIP, EdgeStartTimestamp, EdgeTimeToFirstByteMs, JA3Hash, JA4, JA4Signals, OriginDNSResponseTimeMs, OriginRequestHeaderSendDurationMs, OriginResponseBytes, OriginResponseDurationMs, OriginResponseHTTPExpires, OriginResponseHTTPLastModified, OriginResponseHeaderReceiveDurationMs, OriginSSLProtocol, OriginTCPHandshakeDurationMs, OriginTLSHandshakeDurationMs, ParentRayID, RequestHeaders, ResponseHeaders, SecurityAction, SecurityRuleDescription, SecurityRuleID, SecuritySources, SmartRouteColoID, UpperTierColoID, WAFAttackScore, WAFRCEAttackScore, WAFSQLiAttackScore, WAFXSSAttackScore, WorkerCPUTime, WorkerScriptName, WorkerStatus, WorkerSubrequest, WorkerSubrequestCount, WorkerWallTimeUs, ZoneName, ClientIPASN, ClientIPASNDescription, ClientIPCountry, LastKnownGoodColoCode, CSPDirective, PageURL, URLContainsCDNCGIPath, URLHost, Application, ClientBytes, ClientMatchedIpFirewall, ClientPort, ClientProto, ClientTcpRtt, ClientTlsClientHelloServerName, ClientTlsProtocol, ClientTlsStatus, ConnectTimestamp, DisconnectTimestamp, IpFirewall, OriginBytes, OriginProto, OriginTcpRtt, OriginTlsFingerprint, OriginTlsMode, OriginTlsProtocol, OriginTlsStatus, ProxyProtocol, Status, EventDetails, IP, Source, SecurityActions, SecurityRuleIDs, Transport",
+            "perInstanceSourceTransform0": "source | where isempty(AuditLogID) and isempty(ID) | extend TimeGenerated = now(), NELType = Type, CloudflareAccountId = '', CloudflareAccountName = '' | extend ActionResult = tobool(ActionResult), When = tostring(When) | project-away Type | project TimeGenerated, CloudflareAccountId, CloudflareAccountName, NELType, AccountID, BytesReceived, BytesSent, ClientTCPHandshakeDurationMs, ClientTLSCipher, ClientTLSHandshakeDurationMs, ClientTLSVersion, ConnectionCloseReason, ConnectionReuse, DestinationTunnelID, DetectedProtocol, DeviceID, DeviceName, EgressColoName, EgressIP, EgressPort, EgressRuleID, EgressRuleName, Email, IngressColoName, Offramp, OriginIP, OriginPort, OriginTLSCertificateIssuer, OriginTLSCertificateValidationResult, OriginTLSCipher, OriginTLSVersion, Protocol, RegistrationID, RuleEvaluationDurationMs, SessionEndTime, SessionID, SessionStartTime, SourceIP, SourceInternalIP, SourcePort, UserID, CPUTimeMs, DispatchNamespace, Entrypoint, Event, EventTimestampMs, EventType, Exceptions, Logs, Outcome, ScriptName, ScriptTags, ScriptVersion, WallTimeMs, ClientAddress, Error, PTY, Payload, ProgramFinishDatetime, ProgramID, ProgramStartDatetime, ProgramType, ServerAddress, SessionFinishDatetime, SessionStartDatetime, TargetID, UserEmail, Username, Body, BodyLength, DestAddr, Headers, Host, Method, Password, R2Path, Referrer, SinkholeID, SrcAddr, Timestamp, URI, URL, UserAgent, AttackCampaignID, AttackID, AttackVector, ColoCity, ColoCode, ColoCountry, ColoGeoHash, ColoName, Datetime, DestinationASN, DestinationASNName, DestinationCountry, DestinationGeoHash, DestinationPort, Direction, GREChecksum, GREEtherType, GREHeaderLength, GREKey, GRESequenceNumber, GREVersion, ICMPChecksum, ICMPCode, ICMPType, IPDestinationAddress, IPDestinationSubnet, IPFragmentOffset, IPHeaderLength, IPMoreFragments, IPProtocol, IPProtocolName, IPSourceAddress, IPSourceSubnet, IPTTL, IPTTLBuckets, IPTotalLength, IPTotalLengthBuckets, IPv4Checksum, IPv4DSCP, IPv4DontFragment, IPv4ECN, IPv4Identification, IPv4Options, IPv6DSCP, IPv6ECN, IPv6ExtensionHeaders, IPv6FlowLabel, IPv6Identification, MitigationReason, MitigationScope, MitigationSystem, ProtocolState, RuleID, RuleName, RulesetID, RulesetOverrideID, SampleInterval, SourceASN, SourceASNName, SourceCountry, SourceGeoHash, TCPAcknowledgementNumber, TCPChecksum, TCPDataOffset, TCPFlags, TCPFlagsString, TCPMSS, TCPOptions, TCPSACKBlocks, TCPSACKPermitted, TCPSequenceNumber, TCPTimestampECR, TCPTimestampValue, TCPUrgentPointer, TCPWindowScale, TCPWindowSize, UDPChecksum, UDPPayloadLength, Verdict, Action, DestinationIP, SignatureID, SignatureMessage, SignatureRevision, ApplicationIDs, ApplicationNames, CategoryIDs, CategoryNames, DestinationIPContinentCode, DestinationIPCountryCode, OverrideIP, OverridePort, PolicyID, PolicyName, ProxyEndpoint, SNI, SourceIPContinentCode, SourceIPCountryCode, TransportProtocol, VirtualNetworkID, VirtualNetworkName, BlockedFileHash, BlockedFileName, BlockedFileReason, BlockedFileSize, BlockedFileType, DownloadMatchedDlpProfileEntries, DownloadMatchedDlpProfiles, DownloadedFileNames, FileInfo, ForensicCopyStatus, HTTPHost, HTTPMethod, HTTPStatusCode, HTTPVersion, IsIsolated, PrivateAppAUD, Quarantined, RedirectTargetURI, Referer, RequestID, UntrustedCertificateAction, UploadMatchedDlpProfileEntries, UploadMatchedDlpProfiles, UploadedFileNames, AuthoritativeNameServerIPs, CNAMECategoryIDs, CNAMECategoryNames, CNAMEs, CNAMEsReversed, ColoID, CustomResolveDurationMs, CustomResolverAddress, CustomResolverPolicyID, CustomResolverPolicyName, CustomResolverResponse, DoHSubdomain, DoTSubdomain, DstIP, DstPort, EDEErrors, InitialCategoryIDs, InitialCategoryNames, InitialResolvedIPs, InternalDNSFallbackStrategy, InternalDNSRCode, InternalDNSViewID, InternalDNSZoneID, IsResponseCached, Location, LocationID, MatchedCategoryIDs, MatchedCategoryNames, MatchedIndicatorFeedIDs, MatchedIndicatorFeedNames, QueryCategoryIDs, QueryCategoryNames, QueryID, QueryIndicatorFeedIDs, QueryIndicatorFeedNames, QueryName, QueryNameReversed, QuerySize, QueryType, QueryTypeName, RCode, RData, RequestContextCategoryIDs, RequestContextCategoryNames, ResolvedIPCategoryIDs, ResolvedIPCategoryNames, ResolvedIPContinentCodes, ResolvedIPCountryCodes, ResolverDecision, ResourceRecords, ResourceRecordsJSON, SrcIP, SrcIPContinentCode, SrcIPCountryCode, SrcPort, TimeZone, TimeZoneInferredMethod, AlertID, AlertReasons, Attachments, CC, CCName, FinalDisposition, From, FromName, Links, MessageDeliveryMode, MessageID, Origin, OriginalSender, ReplyTo, ReplyToName, SMTPEnvelopeFrom, SMTPEnvelopeTo, SMTPHeloServerIP, SMTPHeloServerIPAsName, SMTPHeloServerIPAsNumber, SMTPHeloServerIPGeo, SMTPHeloServerName, Subject, ThreatCategories, To, ToName, ClientResponseCode, ClusterID, EDNSSubnet, EDNSSubnetLength, QueryDO, QueryRD, QueryTCP, ResponseCached, ResponseCachedStale, ResponseReason, UpstreamIP, UpstreamResponseCode, UpstreamResponseTimeMs, ForensicCopyID, GatewayRequestID, Phase, TriggeredRuleID, ClientVersion, DeviceManufacturer, DeviceModel, DeviceSerialNumber, DeviceType, OSVersion, PostureCheckName, PostureCheckType, PostureEvaluatedResult, PostureExpectedJSON, PostureReceivedJSON, UserUID, AssetDisplayName, AssetExternalID, AssetLink, AssetMetadata, DetectedTimestamp, FindingTypeDisplayName, FindingTypeID, FindingTypeSeverity, InstanceID, IntegrationDisplayName, IntegrationID, IntegrationPolicyVendor, Decision, DomainName, ActionResult, ActionType, ActorEmail, ActorID, ActorIP, ActorType, ID, Interface, Metadata, NewValue, OldValue, OwnerID, ResourceID, ResourceType, When, Allowed, AppDomain, AppUUID, Connection, Country, CreatedAt, IPAddress, PurposeJustificationPrompt, PurposeJustificationResponse, RayID, TemporaryAccessApprovers, TemporaryAccessDuration, ClientASN, ClientASNDescription, ClientCountry, ClientIP, ClientIPClass, ClientRefererHost, ClientRefererPath, ClientRefererQuery, ClientRefererScheme, ClientRequestHost, ClientRequestMethod, ClientRequestPath, ClientRequestProtocol, ClientRequestQuery, ClientRequestScheme, ClientRequestUserAgent, ContentScanObjResults, ContentScanObjSizes, ContentScanObjTypes, Description, EdgeColoCode, EdgeResponseStatus, Kind, LeakedCredentialCheckResult, MatchIndex, OriginResponseStatus, OriginatorRayID, Ref, BotDetectionIDs, BotDetectionTags, BotScore, BotScoreSrc, BotTags, CacheCacheStatus, CacheReserveUsed, CacheResponseBytes, CacheResponseStatus, CacheTieredFill, ClientCity, ClientDeviceType, ClientLatitude, ClientLongitude, ClientMTLSAuthCertFingerprint, ClientMTLSAuthStatus, ClientRegionCode, ClientRequestBytes, ClientRequestReferer, ClientRequestSource, ClientRequestURI, ClientSSLCipher, ClientSSLProtocol, ClientSrcPort, ClientTCPRTTMs, ClientXRequestedWith, Cookies, EdgeCFConnectingO2O, EdgeColoID, EdgeEndTimestamp, EdgePathingOp, EdgePathingSrc, EdgePathingStatus, EdgeRequestHost, EdgeResponseBodyBytes, EdgeResponseBytes, EdgeResponseCompressionRatio, EdgeResponseContentType, EdgeServerIP, EdgeStartTimestamp, EdgeTimeToFirstByteMs, JA3Hash, JA4, JA4Signals, OriginDNSResponseTimeMs, OriginRequestHeaderSendDurationMs, OriginResponseBytes, OriginResponseDurationMs, OriginResponseHTTPExpires, OriginResponseHTTPLastModified, OriginResponseHeaderReceiveDurationMs, OriginSSLProtocol, OriginTCPHandshakeDurationMs, OriginTLSHandshakeDurationMs, ParentRayID, RequestHeaders, ResponseHeaders, SecurityAction, SecurityRuleDescription, SecurityRuleID, SecuritySources, SmartRouteColoID, UpperTierColoID, WAFAttackScore, WAFRCEAttackScore, WAFSQLiAttackScore, WAFXSSAttackScore, WorkerCPUTime, WorkerScriptName, WorkerStatus, WorkerSubrequest, WorkerSubrequestCount, WorkerWallTimeUs, ZoneName, ClientIPASN, ClientIPASNDescription, ClientIPCountry, LastKnownGoodColoCode, CSPDirective, PageURL, URLContainsCDNCGIPath, URLHost, Application, ClientBytes, ClientMatchedIpFirewall, ClientPort, ClientProto, ClientTcpRtt, ClientTlsClientHelloServerName, ClientTlsProtocol, ClientTlsStatus, ConnectTimestamp, DisconnectTimestamp, IpFirewall, OriginBytes, OriginProto, OriginTcpRtt, OriginTlsFingerprint, OriginTlsMode, OriginTlsProtocol, OriginTlsStatus, ProxyProtocol, Status, EventDetails, IP, Source, SecurityActions, SecurityRuleIDs, Transport",
+            "perInstanceSourceTransform1": "source | where isnotempty(AuditLogID) or isnotempty(ID) | extend CloudflareAccountId = '', CloudflareAccountName = '', AuditLogID = iif(isempty(AuditLogID), ID, AuditLogID), ActorIPAddress = iif(isempty(ActorIPAddress), ActorIP, ActorIPAddress), ActionTimestamp = iif(isempty(tostring(ActionTimestamp)), tostring(When), tostring(ActionTimestamp)), ActionResult = tostring(ActionResult) | extend Epoch = tolong(ActionTimestamp) | extend ActionTime = case(ActionTimestamp matches regex '^[0-9]{19}$', datetime(1970-01-01) + (Epoch / 1000000000) * 1s + ((Epoch % 1000000000) / 100) * 1tick, ActionTimestamp matches regex '^[0-9]{10}$', datetime(1970-01-01) + Epoch * 1s, todatetime(ActionTimestamp)) | extend TimeGenerated = iif(isnull(ActionTime), now(), ActionTime) | project TimeGenerated, CloudflareAccountId, CloudflareAccountName, AccountID, AccountName, ActionDescription, ActionResult, ActionTimestamp, ActionType, ActorContext, ActorEmail, ActorID, ActorIPAddress, ActorTokenDetails, ActorType, AuditLogID, Raw, ResourceID, ResourceProduct, ResourceRequest, ResourceResponse, ResourceScope, ResourceType, ResourceValue, ZoneID, ZoneName, Interface, Metadata, NewValue, OldValue, OwnerID",
             "resourcePrefix": "cloudflare",
             "queuePrefix": "cf",
             "tableNameDefault": "CloudflareV2_CL",
@@ -3513,7 +3569,11 @@
             "dcrResourceId": "[[resourceId('Microsoft.Insights/dataCollectionRules', variables('dcrName'))]",
             "tableResourceId": "[[resourceId('Microsoft.OperationalInsights/workspaces/tables', parameters('innerWorkspace'), variables('tableName'))]",
             "nestedDeploymentName": "[[format('{0}-{1}-storage', variables('resourcePrefix'), variables('instanceKey'))]",
-            "nestedDeploymentId": "[[resourceId(trim(parameters('StorageAccountSubscription')), trim(parameters('StorageAccountResourceGroupName')), 'Microsoft.Resources/deployments', variables('nestedDeploymentName'))]"
+            "nestedDeploymentId": "[[resourceId(trim(parameters('StorageAccountSubscription')), trim(parameters('StorageAccountResourceGroupName')), 'Microsoft.Resources/deployments', variables('nestedDeploymentName'))]",
+            "additionalTableNames": [
+              "cloudflareauditlogs_cl"
+            ],
+            "tableValidationName": "[[format('{0}-{1}-tables', variables('resourcePrefix'), variables('instanceKey'))]"
           },
           "resources": [
             {
@@ -6043,7 +6103,181 @@
                 }
               },
               "location": "[parameters('workspace-location')]",
-              "apiVersion": "2022-10-01"
+              "apiVersion": "2022-10-01",
+              "dependsOn": [
+                "[[resourceId('Microsoft.Resources/deployments', variables('tableValidationName'))]"
+              ]
+            },
+            {
+              "name": "[[concat(parameters('innerWorkspace'), '/CloudflareAuditLogs_CL')]",
+              "type": "Microsoft.OperationalInsights/workspaces/tables",
+              "properties": {
+                "schema": {
+                  "name": "CloudflareAuditLogs_CL",
+                  "columns": [
+                    {
+                      "name": "TimeGenerated",
+                      "type": "datetime",
+                      "description": "Time of the audited action, or ingestion time if the source timestamp is missing or cannot be parsed."
+                    },
+                    {
+                      "name": "CloudflareAccountId",
+                      "type": "string",
+                      "description": "Cloudflare account ID configured on the Microsoft Sentinel collector."
+                    },
+                    {
+                      "name": "CloudflareAccountName",
+                      "type": "string",
+                      "description": "Cloudflare account label configured on the Microsoft Sentinel collector."
+                    },
+                    {
+                      "name": "AccountID",
+                      "type": "string",
+                      "description": "Cloudflare account ID reported by the source event."
+                    },
+                    {
+                      "name": "AccountName",
+                      "type": "string",
+                      "description": "Cloudflare account name reported by the source event."
+                    },
+                    {
+                      "name": "ActionDescription",
+                      "type": "string",
+                      "description": "Description of the audited action."
+                    },
+                    {
+                      "name": "ActionResult",
+                      "type": "string",
+                      "description": "Source result of the audited action. Legacy Boolean results are represented as text."
+                    },
+                    {
+                      "name": "ActionTimestamp",
+                      "type": "string",
+                      "description": "Source action timestamp, or the legacy When field, represented as text."
+                    },
+                    {
+                      "name": "ActionType",
+                      "type": "string",
+                      "description": "Type of audited action."
+                    },
+                    {
+                      "name": "ActorContext",
+                      "type": "string",
+                      "description": "Context reported for the actor."
+                    },
+                    {
+                      "name": "ActorEmail",
+                      "type": "string",
+                      "description": "Email address of the actor."
+                    },
+                    {
+                      "name": "ActorID",
+                      "type": "string",
+                      "description": "Cloudflare identifier for the actor."
+                    },
+                    {
+                      "name": "ActorIPAddress",
+                      "type": "string",
+                      "description": "Source IP address of the actor, including the legacy ActorIP field."
+                    },
+                    {
+                      "name": "ActorTokenDetails",
+                      "type": "dynamic",
+                      "description": "Details of how the actor authenticated."
+                    },
+                    {
+                      "name": "ActorType",
+                      "type": "string",
+                      "description": "Type of actor that initiated the action."
+                    },
+                    {
+                      "name": "AuditLogID",
+                      "type": "string",
+                      "description": "Source identifier of the audit record, including the legacy ID field."
+                    },
+                    {
+                      "name": "Raw",
+                      "type": "dynamic",
+                      "description": "Raw event details supplied by Cloudflare."
+                    },
+                    {
+                      "name": "ResourceID",
+                      "type": "string",
+                      "description": "Cloudflare identifier for the affected resource."
+                    },
+                    {
+                      "name": "ResourceProduct",
+                      "type": "string",
+                      "description": "Cloudflare product associated with the affected resource."
+                    },
+                    {
+                      "name": "ResourceRequest",
+                      "type": "dynamic",
+                      "description": "Request details for the resource operation."
+                    },
+                    {
+                      "name": "ResourceResponse",
+                      "type": "dynamic",
+                      "description": "Response details for the resource operation."
+                    },
+                    {
+                      "name": "ResourceScope",
+                      "type": "string",
+                      "description": "Scope reported for the affected resource."
+                    },
+                    {
+                      "name": "ResourceType",
+                      "type": "string",
+                      "description": "Type of affected resource."
+                    },
+                    {
+                      "name": "ResourceValue",
+                      "type": "dynamic",
+                      "description": "Value or state reported for the affected resource."
+                    },
+                    {
+                      "name": "ZoneID",
+                      "type": "string",
+                      "description": "Cloudflare zone ID reported by the audit record."
+                    },
+                    {
+                      "name": "ZoneName",
+                      "type": "string",
+                      "description": "Cloudflare zone name reported by the audit record."
+                    },
+                    {
+                      "name": "Interface",
+                      "type": "string",
+                      "description": "Entry point used to perform the legacy audit action."
+                    },
+                    {
+                      "name": "Metadata",
+                      "type": "dynamic",
+                      "description": "Additional metadata supplied by the legacy audit record."
+                    },
+                    {
+                      "name": "NewValue",
+                      "type": "dynamic",
+                      "description": "New value of the item affected by the legacy audit action."
+                    },
+                    {
+                      "name": "OldValue",
+                      "type": "dynamic",
+                      "description": "Previous value of the item affected by the legacy audit action."
+                    },
+                    {
+                      "name": "OwnerID",
+                      "type": "string",
+                      "description": "Legacy audit identifier for the user acting or acted on behalf of."
+                    }
+                  ]
+                }
+              },
+              "location": "[parameters('workspace-location')]",
+              "apiVersion": "2022-10-01",
+              "dependsOn": [
+                "[[resourceId('Microsoft.Resources/deployments', variables('tableValidationName'))]"
+              ]
             },
             {
               "type": "Microsoft.Insights/dataCollectionEndpoints",
@@ -6054,7 +6288,10 @@
                 "networkAcls": {
                   "publicNetworkAccess": "Enabled"
                 }
-              }
+              },
+              "dependsOn": [
+                "[[resourceId('Microsoft.Resources/deployments', variables('tableValidationName'))]"
+              ]
             },
             {
               "name": "[[variables('dcrName')]",
@@ -6073,7 +6310,7 @@
                       },
                       {
                         "name": "ActionResult",
-                        "type": "boolean"
+                        "type": "dynamic"
                       },
                       {
                         "name": "ActionType",
@@ -8013,7 +8250,7 @@
                       },
                       {
                         "name": "When",
-                        "type": "string"
+                        "type": "dynamic"
                       },
                       {
                         "name": "WorkerCPUTime",
@@ -8042,6 +8279,62 @@
                       {
                         "name": "ZoneName",
                         "type": "string"
+                      },
+                      {
+                        "name": "AccountName",
+                        "type": "string"
+                      },
+                      {
+                        "name": "ActionDescription",
+                        "type": "string"
+                      },
+                      {
+                        "name": "ActionTimestamp",
+                        "type": "dynamic"
+                      },
+                      {
+                        "name": "ActorContext",
+                        "type": "string"
+                      },
+                      {
+                        "name": "ActorIPAddress",
+                        "type": "string"
+                      },
+                      {
+                        "name": "ActorTokenDetails",
+                        "type": "dynamic"
+                      },
+                      {
+                        "name": "AuditLogID",
+                        "type": "string"
+                      },
+                      {
+                        "name": "Raw",
+                        "type": "dynamic"
+                      },
+                      {
+                        "name": "ResourceProduct",
+                        "type": "string"
+                      },
+                      {
+                        "name": "ResourceRequest",
+                        "type": "dynamic"
+                      },
+                      {
+                        "name": "ResourceResponse",
+                        "type": "dynamic"
+                      },
+                      {
+                        "name": "ResourceScope",
+                        "type": "string"
+                      },
+                      {
+                        "name": "ResourceValue",
+                        "type": "dynamic"
+                      },
+                      {
+                        "name": "ZoneID",
+                        "type": "string"
                       }
                     ]
                   }
@@ -8062,8 +8355,18 @@
                     "destinations": [
                       "clv2ws1"
                     ],
-                    "transformKql": "[[concat(substring(variables('perInstanceSourceTransform0'), 0, 55), 'CloudflareAccountId = base64_decodestring(''', base64(parameters('CloudflareAccountId')), ''')', substring(variables('perInstanceSourceTransform0'), 79, 2), 'CloudflareAccountName = base64_decodestring(''', base64(parameters('CloudflareAccountName')), ''')', substring(variables('perInstanceSourceTransform0'), 107, 8012))]",
+                    "transformKql": "[[concat(substring(variables('perInstanceSourceTransform0'), 0, 99), 'CloudflareAccountId = base64_decodestring(''', base64(parameters('CloudflareAccountId')), ''')', substring(variables('perInstanceSourceTransform0'), 123, 2), 'CloudflareAccountName = base64_decodestring(''', base64(parameters('CloudflareAccountName')), ''')', substring(variables('perInstanceSourceTransform0'), 151, 8080))]",
                     "outputStream": "[[variables('outputStreamName')]"
+                  },
+                  {
+                    "streams": [
+                      "Custom-Cloudflare"
+                    ],
+                    "destinations": [
+                      "clv2ws1"
+                    ],
+                    "transformKql": "[[concat(substring(variables('perInstanceSourceTransform1'), 0, 65), 'CloudflareAccountId = base64_decodestring(''', base64(parameters('CloudflareAccountId')), ''')', substring(variables('perInstanceSourceTransform1'), 89, 2), 'CloudflareAccountName = base64_decodestring(''', base64(parameters('CloudflareAccountName')), ''')', substring(variables('perInstanceSourceTransform1'), 117, 1075))]",
+                    "outputStream": "Custom-CloudflareAuditLogs_CL"
                   }
                 ],
                 "dataCollectionEndpointId": "[[variables('dceResourceId')]"
@@ -8072,7 +8375,8 @@
               "apiVersion": "2022-06-01",
               "dependsOn": [
                 "[[variables('dceResourceId')]",
-                "[[variables('tableResourceId')]"
+                "[[variables('tableResourceId')]",
+                "[[resourceId('Microsoft.OperationalInsights/workspaces/tables', parameters('innerWorkspace'), 'CloudflareAuditLogs_CL')]"
               ]
             },
             {
@@ -8087,8 +8391,8 @@
                 "workspaceId": "[[variables('workspaceResourceId')]",
                 "logs": [
                   {
-                    "category": "LogErrors",
-                    "enabled": true
+                    "enabled": true,
+                    "category": "LogErrors"
                   }
                 ]
               }
@@ -8270,35 +8574,38 @@
                     },
                     {
                       "type": "Microsoft.Storage/storageAccounts/blobServices/containers/providers/roleAssignments",
-                      "apiVersion": "2018-01-01-preview",
+                      "apiVersion": "2022-04-01",
                       "name": "[[concat(variables('storageAccountName'), '/default/', variables('blobContainerName'), '/Microsoft.Authorization/', variables('blobRaGuid'))]",
                       "properties": {
                         "roleDefinitionId": "[[variables('storageBlobReaderRoleId')]",
-                        "principalId": "[[parameters('principalId')]"
+                        "principalId": "[[parameters('principalId')]",
+                        "principalType": "ServicePrincipal"
                       }
                     },
                     {
                       "type": "Microsoft.Storage/storageAccounts/queueServices/queues/providers/roleAssignments",
-                      "apiVersion": "2018-01-01-preview",
+                      "apiVersion": "2022-04-01",
                       "name": "[[concat(variables('storageAccountName'), '/default/', variables('queueName'), '/Microsoft.Authorization/',  variables('notificationQueueRaGuid'))]",
                       "dependsOn": [
                         "[[variables('notificationQueueResourceId')]"
                       ],
                       "properties": {
                         "roleDefinitionId": "[[variables('storageQueueContributorRoleId')]",
-                        "principalId": "[[parameters('principalId')]"
+                        "principalId": "[[parameters('principalId')]",
+                        "principalType": "ServicePrincipal"
                       }
                     },
                     {
                       "type": "Microsoft.Storage/storageAccounts/queueServices/queues/providers/roleAssignments",
-                      "apiVersion": "2018-01-01-preview",
+                      "apiVersion": "2022-04-01",
                       "name": "[[concat(variables('storageAccountName'), '/default/', variables('dlqName'), '/Microsoft.Authorization/', variables('dlqRaGuid'))]",
                       "dependsOn": [
                         "[[variables('dlqResourceId')]"
                       ],
                       "properties": {
                         "roleDefinitionId": "[[variables('storageQueueContributorRoleId')]",
-                        "principalId": "[[parameters('principalId')]"
+                        "principalId": "[[parameters('principalId')]",
+                        "principalType": "ServicePrincipal"
                       }
                     }
                   ],
@@ -8307,8 +8614,8 @@
                       "type": "securestring"
                     },
                     "blobFolderName": {
-                      "defaultValue": "",
-                      "type": "securestring"
+                      "type": "securestring",
+                      "defaultValue": ""
                     },
                     "eventGridRbacMode": {
                       "type": "securestring",
@@ -8321,13 +8628,13 @@
                       "type": "object"
                     },
                     "existingSystemTopicMatchesStorageAccount": {
-                      "metadata": {
-                        "description": "The existing Event Grid system topic must use the selected storage account as its source."
-                      },
                       "type": "bool",
                       "allowedValues": [
                         true
-                      ]
+                      ],
+                      "metadata": {
+                        "description": "The existing Event Grid system topic must use the selected storage account as its source."
+                      }
                     },
                     "principalId": {
                       "type": "securestring"
@@ -8464,7 +8771,48 @@
                 }
               },
               "subscriptionId": "[[trim(parameters('StorageAccountSubscription'))]",
-              "resourceGroup": "[[trim(parameters('StorageAccountResourceGroupName'))]"
+              "resourceGroup": "[[trim(parameters('StorageAccountResourceGroupName'))]",
+              "dependsOn": [
+                "[[resourceId('Microsoft.Resources/deployments', variables('tableValidationName'))]"
+              ]
+            },
+            {
+              "type": "Microsoft.Resources/deployments",
+              "apiVersion": "2025-04-01",
+              "name": "[[variables('tableValidationName')]",
+              "properties": {
+                "mode": "Incremental",
+                "template": {
+                  "contentVersion": "1.0.0.0",
+                  "resources": [],
+                  "parameters": {
+                    "primaryTableNameIsDistinct": {
+                      "type": "bool",
+                      "allowedValues": [
+                        true
+                      ],
+                      "metadata": {
+                        "description": "TableName must not match an additional DCR output table."
+                      }
+                    }
+                  },
+                  "$schema": "https://schema.management.azure.com/schemas/2019-04-01/deploymentTemplate.json#",
+                  "outputs": {
+                    "primaryTableNameIsDistinct": {
+                      "value": "[[parameters('primaryTableNameIsDistinct')]",
+                      "type": "bool"
+                    }
+                  }
+                },
+                "parameters": {
+                  "primaryTableNameIsDistinct": {
+                    "value": "[[not(contains(variables('additionalTableNames'), toLower(variables('tableName'))))]"
+                  }
+                },
+                "expressionEvaluationOptions": {
+                  "scope": "inner"
+                }
+              }
             },
             {
               "name": "[[concat(parameters('innerWorkspace'), '/Microsoft.SecurityInsights/', variables('connectorName'))]",
@@ -8516,7 +8864,8 @@
         "packageId": "[variables('_solutionId')]",
         "contentSchemaVersion": "3.0.0",
         "version": "[variables('dataConnectorCCPVersion')]"
-      }
+      },
+      "condition": "[parameters('DeployDataConnector')]"
     },
     {
       "type": "Microsoft.OperationalInsights/workspaces/providers/contentTemplates",
@@ -8527,7 +8876,7 @@
         "[extensionResourceId(resourceId('Microsoft.OperationalInsights/workspaces', parameters('workspace')), 'Microsoft.SecurityInsights/contentPackages', variables('_solutionId'))]"
       ],
       "properties": {
-        "description": "Cloudflare Data Parser with template version 3.2.0",
+        "description": "Cloudflare Data Parser with template version 3.3.0",
         "mainTemplate": {
           "$schema": "https://schema.management.azure.com/schemas/2019-04-01/deploymentTemplate.json#",
           "contentVersion": "[variables('parserObject1').parserVersion1]",
@@ -8597,7 +8946,8 @@
         "contentProductId": "[concat(take(variables('_solutionId'),50),'-','pr','-', uniqueString(concat(variables('_solutionId'),'-','Parser','-',variables('parserObject1').parserContentId1,'-', '1.0.0')))]",
         "id": "[concat(take(variables('_solutionId'),50),'-','pr','-', uniqueString(concat(variables('_solutionId'),'-','Parser','-',variables('parserObject1').parserContentId1,'-', '1.0.0')))]",
         "version": "[variables('parserObject1').parserVersion1]"
-      }
+      },
+      "condition": "[parameters('DeployParser')]"
     },
     {
       "type": "Microsoft.OperationalInsights/workspaces/savedSearches",
@@ -8618,7 +8968,8 @@
             "value": ""
           }
         ]
-      }
+      },
+      "condition": "[parameters('DeployParser')]"
     },
     {
       "type": "Microsoft.OperationalInsights/workspaces/providers/metadata",
@@ -8648,7 +8999,8 @@
           "tier": "Partner",
           "link": "https://support.cloudflare.com"
         }
-      }
+      },
+      "condition": "[parameters('DeployParser')]"
     },
     {
       "type": "Microsoft.OperationalInsights/workspaces/providers/contentTemplates",
@@ -8659,7 +9011,7 @@
         "[extensionResourceId(resourceId('Microsoft.OperationalInsights/workspaces', parameters('workspace')), 'Microsoft.SecurityInsights/contentPackages', variables('_solutionId'))]"
       ],
       "properties": {
-        "description": "CloudflareCCF Workbook with template version 3.2.0",
+        "description": "CloudflareCCF Workbook with template version 3.3.0",
         "mainTemplate": {
           "$schema": "https://schema.management.azure.com/schemas/2019-04-01/deploymentTemplate.json#",
           "contentVersion": "[variables('workbookVersion1')]",
@@ -8740,7 +9092,8 @@
         "contentProductId": "[variables('_workbookcontentProductId1')]",
         "id": "[variables('_workbookcontentProductId1')]",
         "version": "[variables('workbookVersion1')]"
-      }
+      },
+      "condition": "[parameters('DeployWorkbook')]"
     },
     {
       "type": "Microsoft.OperationalInsights/workspaces/providers/contentTemplates",
@@ -8751,7 +9104,7 @@
         "[extensionResourceId(resourceId('Microsoft.OperationalInsights/workspaces', parameters('workspace')), 'Microsoft.SecurityInsights/contentPackages', variables('_solutionId'))]"
       ],
       "properties": {
-        "description": "CloudflareCCFClientErrors_HuntingQueries Hunting Query with template version 3.2.0",
+        "description": "CloudflareCCFClientErrors_HuntingQueries Hunting Query with template version 3.3.0",
         "mainTemplate": {
           "$schema": "https://schema.management.azure.com/schemas/2019-04-01/deploymentTemplate.json#",
           "contentVersion": "[variables('huntingQueryObject1').huntingQueryVersion1]",
@@ -8825,7 +9178,8 @@
         "contentProductId": "[concat(take(variables('_solutionId'),50),'-','hq','-', uniqueString(concat(variables('_solutionId'),'-','HuntingQuery','-',variables('huntingQueryObject1')._huntingQuerycontentId1,'-', '1.0.0')))]",
         "id": "[concat(take(variables('_solutionId'),50),'-','hq','-', uniqueString(concat(variables('_solutionId'),'-','HuntingQuery','-',variables('huntingQueryObject1')._huntingQuerycontentId1,'-', '1.0.0')))]",
         "version": "1.0.0"
-      }
+      },
+      "condition": "[parameters('DeployHuntingQuery')]"
     },
     {
       "type": "Microsoft.OperationalInsights/workspaces/providers/contentTemplates",
@@ -8836,7 +9190,7 @@
         "[extensionResourceId(resourceId('Microsoft.OperationalInsights/workspaces', parameters('workspace')), 'Microsoft.SecurityInsights/contentPackages', variables('_solutionId'))]"
       ],
       "properties": {
-        "description": "CloudflareCCFClientTlsErrors_HuntingQueries Hunting Query with template version 3.2.0",
+        "description": "CloudflareCCFClientTlsErrors_HuntingQueries Hunting Query with template version 3.3.0",
         "mainTemplate": {
           "$schema": "https://schema.management.azure.com/schemas/2019-04-01/deploymentTemplate.json#",
           "contentVersion": "[variables('huntingQueryObject2').huntingQueryVersion2]",
@@ -8910,7 +9264,8 @@
         "contentProductId": "[concat(take(variables('_solutionId'),50),'-','hq','-', uniqueString(concat(variables('_solutionId'),'-','HuntingQuery','-',variables('huntingQueryObject2')._huntingQuerycontentId2,'-', '1.0.0')))]",
         "id": "[concat(take(variables('_solutionId'),50),'-','hq','-', uniqueString(concat(variables('_solutionId'),'-','HuntingQuery','-',variables('huntingQueryObject2')._huntingQuerycontentId2,'-', '1.0.0')))]",
         "version": "1.0.0"
-      }
+      },
+      "condition": "[parameters('DeployHuntingQuery')]"
     },
     {
       "type": "Microsoft.OperationalInsights/workspaces/providers/contentTemplates",
@@ -8921,7 +9276,7 @@
         "[extensionResourceId(resourceId('Microsoft.OperationalInsights/workspaces', parameters('workspace')), 'Microsoft.SecurityInsights/contentPackages', variables('_solutionId'))]"
       ],
       "properties": {
-        "description": "CloudflareCCFFilesRequested_HuntingQueries Hunting Query with template version 3.2.0",
+        "description": "CloudflareCCFFilesRequested_HuntingQueries Hunting Query with template version 3.3.0",
         "mainTemplate": {
           "$schema": "https://schema.management.azure.com/schemas/2019-04-01/deploymentTemplate.json#",
           "contentVersion": "[variables('huntingQueryObject3').huntingQueryVersion3]",
@@ -8995,7 +9350,8 @@
         "contentProductId": "[concat(take(variables('_solutionId'),50),'-','hq','-', uniqueString(concat(variables('_solutionId'),'-','HuntingQuery','-',variables('huntingQueryObject3')._huntingQuerycontentId3,'-', '1.0.0')))]",
         "id": "[concat(take(variables('_solutionId'),50),'-','hq','-', uniqueString(concat(variables('_solutionId'),'-','HuntingQuery','-',variables('huntingQueryObject3')._huntingQuerycontentId3,'-', '1.0.0')))]",
         "version": "1.0.0"
-      }
+      },
+      "condition": "[parameters('DeployHuntingQuery')]"
     },
     {
       "type": "Microsoft.OperationalInsights/workspaces/providers/contentTemplates",
@@ -9006,7 +9362,7 @@
         "[extensionResourceId(resourceId('Microsoft.OperationalInsights/workspaces', parameters('workspace')), 'Microsoft.SecurityInsights/contentPackages', variables('_solutionId'))]"
       ],
       "properties": {
-        "description": "CloudflareCCFRareUAs_HuntingQueries Hunting Query with template version 3.2.0",
+        "description": "CloudflareCCFRareUAs_HuntingQueries Hunting Query with template version 3.3.0",
         "mainTemplate": {
           "$schema": "https://schema.management.azure.com/schemas/2019-04-01/deploymentTemplate.json#",
           "contentVersion": "[variables('huntingQueryObject4').huntingQueryVersion4]",
@@ -9080,7 +9436,8 @@
         "contentProductId": "[concat(take(variables('_solutionId'),50),'-','hq','-', uniqueString(concat(variables('_solutionId'),'-','HuntingQuery','-',variables('huntingQueryObject4')._huntingQuerycontentId4,'-', '1.0.0')))]",
         "id": "[concat(take(variables('_solutionId'),50),'-','hq','-', uniqueString(concat(variables('_solutionId'),'-','HuntingQuery','-',variables('huntingQueryObject4')._huntingQuerycontentId4,'-', '1.0.0')))]",
         "version": "1.0.0"
-      }
+      },
+      "condition": "[parameters('DeployHuntingQuery')]"
     },
     {
       "type": "Microsoft.OperationalInsights/workspaces/providers/contentTemplates",
@@ -9091,7 +9448,7 @@
         "[extensionResourceId(resourceId('Microsoft.OperationalInsights/workspaces', parameters('workspace')), 'Microsoft.SecurityInsights/contentPackages', variables('_solutionId'))]"
       ],
       "properties": {
-        "description": "CloudflareCCFServerErrors_HuntingQueries Hunting Query with template version 3.2.0",
+        "description": "CloudflareCCFServerErrors_HuntingQueries Hunting Query with template version 3.3.0",
         "mainTemplate": {
           "$schema": "https://schema.management.azure.com/schemas/2019-04-01/deploymentTemplate.json#",
           "contentVersion": "[variables('huntingQueryObject5').huntingQueryVersion5]",
@@ -9165,7 +9522,8 @@
         "contentProductId": "[concat(take(variables('_solutionId'),50),'-','hq','-', uniqueString(concat(variables('_solutionId'),'-','HuntingQuery','-',variables('huntingQueryObject5')._huntingQuerycontentId5,'-', '1.0.0')))]",
         "id": "[concat(take(variables('_solutionId'),50),'-','hq','-', uniqueString(concat(variables('_solutionId'),'-','HuntingQuery','-',variables('huntingQueryObject5')._huntingQuerycontentId5,'-', '1.0.0')))]",
         "version": "1.0.0"
-      }
+      },
+      "condition": "[parameters('DeployHuntingQuery')]"
     },
     {
       "type": "Microsoft.OperationalInsights/workspaces/providers/contentTemplates",
@@ -9176,7 +9534,7 @@
         "[extensionResourceId(resourceId('Microsoft.OperationalInsights/workspaces', parameters('workspace')), 'Microsoft.SecurityInsights/contentPackages', variables('_solutionId'))]"
       ],
       "properties": {
-        "description": "CloudflareCCFServerTlsErrors_HuntingQueries Hunting Query with template version 3.2.0",
+        "description": "CloudflareCCFServerTlsErrors_HuntingQueries Hunting Query with template version 3.3.0",
         "mainTemplate": {
           "$schema": "https://schema.management.azure.com/schemas/2019-04-01/deploymentTemplate.json#",
           "contentVersion": "[variables('huntingQueryObject6').huntingQueryVersion6]",
@@ -9250,7 +9608,8 @@
         "contentProductId": "[concat(take(variables('_solutionId'),50),'-','hq','-', uniqueString(concat(variables('_solutionId'),'-','HuntingQuery','-',variables('huntingQueryObject6')._huntingQuerycontentId6,'-', '1.0.0')))]",
         "id": "[concat(take(variables('_solutionId'),50),'-','hq','-', uniqueString(concat(variables('_solutionId'),'-','HuntingQuery','-',variables('huntingQueryObject6')._huntingQuerycontentId6,'-', '1.0.0')))]",
         "version": "1.0.0"
-      }
+      },
+      "condition": "[parameters('DeployHuntingQuery')]"
     },
     {
       "type": "Microsoft.OperationalInsights/workspaces/providers/contentTemplates",
@@ -9261,7 +9620,7 @@
         "[extensionResourceId(resourceId('Microsoft.OperationalInsights/workspaces', parameters('workspace')), 'Microsoft.SecurityInsights/contentPackages', variables('_solutionId'))]"
       ],
       "properties": {
-        "description": "CloudflareCCFTopNetworkRules_HuntingQueries Hunting Query with template version 3.2.0",
+        "description": "CloudflareCCFTopNetworkRules_HuntingQueries Hunting Query with template version 3.3.0",
         "mainTemplate": {
           "$schema": "https://schema.management.azure.com/schemas/2019-04-01/deploymentTemplate.json#",
           "contentVersion": "[variables('huntingQueryObject7').huntingQueryVersion7]",
@@ -9335,7 +9694,8 @@
         "contentProductId": "[concat(take(variables('_solutionId'),50),'-','hq','-', uniqueString(concat(variables('_solutionId'),'-','HuntingQuery','-',variables('huntingQueryObject7')._huntingQuerycontentId7,'-', '1.0.0')))]",
         "id": "[concat(take(variables('_solutionId'),50),'-','hq','-', uniqueString(concat(variables('_solutionId'),'-','HuntingQuery','-',variables('huntingQueryObject7')._huntingQuerycontentId7,'-', '1.0.0')))]",
         "version": "1.0.0"
-      }
+      },
+      "condition": "[parameters('DeployHuntingQuery')]"
     },
     {
       "type": "Microsoft.OperationalInsights/workspaces/providers/contentTemplates",
@@ -9346,7 +9706,7 @@
         "[extensionResourceId(resourceId('Microsoft.OperationalInsights/workspaces', parameters('workspace')), 'Microsoft.SecurityInsights/contentPackages', variables('_solutionId'))]"
       ],
       "properties": {
-        "description": "CloudflareCCFTopWafRules_HuntingQueries Hunting Query with template version 3.2.0",
+        "description": "CloudflareCCFTopWafRules_HuntingQueries Hunting Query with template version 3.3.0",
         "mainTemplate": {
           "$schema": "https://schema.management.azure.com/schemas/2019-04-01/deploymentTemplate.json#",
           "contentVersion": "[variables('huntingQueryObject8').huntingQueryVersion8]",
@@ -9420,7 +9780,8 @@
         "contentProductId": "[concat(take(variables('_solutionId'),50),'-','hq','-', uniqueString(concat(variables('_solutionId'),'-','HuntingQuery','-',variables('huntingQueryObject8')._huntingQuerycontentId8,'-', '1.0.0')))]",
         "id": "[concat(take(variables('_solutionId'),50),'-','hq','-', uniqueString(concat(variables('_solutionId'),'-','HuntingQuery','-',variables('huntingQueryObject8')._huntingQuerycontentId8,'-', '1.0.0')))]",
         "version": "1.0.0"
-      }
+      },
+      "condition": "[parameters('DeployHuntingQuery')]"
     },
     {
       "type": "Microsoft.OperationalInsights/workspaces/providers/contentTemplates",
@@ -9431,7 +9792,7 @@
         "[extensionResourceId(resourceId('Microsoft.OperationalInsights/workspaces', parameters('workspace')), 'Microsoft.SecurityInsights/contentPackages', variables('_solutionId'))]"
       ],
       "properties": {
-        "description": "CloudflareCCFUnexpectedCountries_HuntingQueries Hunting Query with template version 3.2.0",
+        "description": "CloudflareCCFUnexpectedCountries_HuntingQueries Hunting Query with template version 3.3.0",
         "mainTemplate": {
           "$schema": "https://schema.management.azure.com/schemas/2019-04-01/deploymentTemplate.json#",
           "contentVersion": "[variables('huntingQueryObject9').huntingQueryVersion9]",
@@ -9505,7 +9866,8 @@
         "contentProductId": "[concat(take(variables('_solutionId'),50),'-','hq','-', uniqueString(concat(variables('_solutionId'),'-','HuntingQuery','-',variables('huntingQueryObject9')._huntingQuerycontentId9,'-', '1.0.0')))]",
         "id": "[concat(take(variables('_solutionId'),50),'-','hq','-', uniqueString(concat(variables('_solutionId'),'-','HuntingQuery','-',variables('huntingQueryObject9')._huntingQuerycontentId9,'-', '1.0.0')))]",
         "version": "1.0.0"
-      }
+      },
+      "condition": "[parameters('DeployHuntingQuery')]"
     },
     {
       "type": "Microsoft.OperationalInsights/workspaces/providers/contentTemplates",
@@ -9516,7 +9878,7 @@
         "[extensionResourceId(resourceId('Microsoft.OperationalInsights/workspaces', parameters('workspace')), 'Microsoft.SecurityInsights/contentPackages', variables('_solutionId'))]"
       ],
       "properties": {
-        "description": "CloudflareCCFUnexpectedEdgeResponse_HuntingQueries Hunting Query with template version 3.2.0",
+        "description": "CloudflareCCFUnexpectedEdgeResponse_HuntingQueries Hunting Query with template version 3.3.0",
         "mainTemplate": {
           "$schema": "https://schema.management.azure.com/schemas/2019-04-01/deploymentTemplate.json#",
           "contentVersion": "[variables('huntingQueryObject10').huntingQueryVersion10]",
@@ -9590,7 +9952,8 @@
         "contentProductId": "[concat(take(variables('_solutionId'),50),'-','hq','-', uniqueString(concat(variables('_solutionId'),'-','HuntingQuery','-',variables('huntingQueryObject10')._huntingQuerycontentId10,'-', '1.0.0')))]",
         "id": "[concat(take(variables('_solutionId'),50),'-','hq','-', uniqueString(concat(variables('_solutionId'),'-','HuntingQuery','-',variables('huntingQueryObject10')._huntingQuerycontentId10,'-', '1.0.0')))]",
         "version": "1.0.0"
-      }
+      },
+      "condition": "[parameters('DeployHuntingQuery')]"
     },
     {
       "type": "Microsoft.OperationalInsights/workspaces/providers/contentTemplates",
@@ -9601,7 +9964,7 @@
         "[extensionResourceId(resourceId('Microsoft.OperationalInsights/workspaces', parameters('workspace')), 'Microsoft.SecurityInsights/contentPackages', variables('_solutionId'))]"
       ],
       "properties": {
-        "description": "CloudflareCCFBadClientIp_AnalyticalRules Analytics Rule with template version 3.2.0",
+        "description": "CloudflareCCFBadClientIp_AnalyticalRules Analytics Rule with template version 3.3.0",
         "mainTemplate": {
           "$schema": "https://schema.management.azure.com/schemas/2019-04-01/deploymentTemplate.json#",
           "contentVersion": "[variables('analyticRuleObject1').analyticRuleVersion1]",
@@ -9629,10 +9992,10 @@
                 "status": "Available",
                 "requiredDataConnectors": [
                   {
-                    "connectorId": "CloudflareDataConnector",
                     "dataTypes": [
                       "Cloudflare"
-                    ]
+                    ],
+                    "connectorId": "CloudflareDataConnector"
                   }
                 ],
                 "tactics": [
@@ -9647,8 +10010,8 @@
                     "entityType": "IP",
                     "fieldMappings": [
                       {
-                        "columnName": "SrcIpAddr",
-                        "identifier": "Address"
+                        "identifier": "Address",
+                        "columnName": "SrcIpAddr"
                       }
                     ]
                   },
@@ -9656,8 +10019,8 @@
                     "entityType": "URL",
                     "fieldMappings": [
                       {
-                        "columnName": "CompleteUrl",
-                        "identifier": "Url"
+                        "identifier": "Url",
+                        "columnName": "CompleteUrl"
                       }
                     ]
                   }
@@ -9704,7 +10067,8 @@
         "contentProductId": "[variables('analyticRuleObject1')._analyticRulecontentProductId1]",
         "id": "[variables('analyticRuleObject1')._analyticRulecontentProductId1]",
         "version": "[variables('analyticRuleObject1').analyticRuleVersion1]"
-      }
+      },
+      "condition": "[parameters('DeployAnalyticsRule')]"
     },
     {
       "type": "Microsoft.OperationalInsights/workspaces/providers/contentTemplates",
@@ -9715,7 +10079,7 @@
         "[extensionResourceId(resourceId('Microsoft.OperationalInsights/workspaces', parameters('workspace')), 'Microsoft.SecurityInsights/contentPackages', variables('_solutionId'))]"
       ],
       "properties": {
-        "description": "CloudflareCCFEmptyUA_AnalyticalRules Analytics Rule with template version 3.2.0",
+        "description": "CloudflareCCFEmptyUA_AnalyticalRules Analytics Rule with template version 3.3.0",
         "mainTemplate": {
           "$schema": "https://schema.management.azure.com/schemas/2019-04-01/deploymentTemplate.json#",
           "contentVersion": "[variables('analyticRuleObject2').analyticRuleVersion2]",
@@ -9743,10 +10107,10 @@
                 "status": "Available",
                 "requiredDataConnectors": [
                   {
-                    "connectorId": "CloudflareDataConnector",
                     "dataTypes": [
                       "Cloudflare"
-                    ]
+                    ],
+                    "connectorId": "CloudflareDataConnector"
                   }
                 ],
                 "tactics": [
@@ -9761,8 +10125,8 @@
                     "entityType": "IP",
                     "fieldMappings": [
                       {
-                        "columnName": "SrcIpAddr",
-                        "identifier": "Address"
+                        "identifier": "Address",
+                        "columnName": "SrcIpAddr"
                       }
                     ]
                   }
@@ -9809,7 +10173,8 @@
         "contentProductId": "[variables('analyticRuleObject2')._analyticRulecontentProductId2]",
         "id": "[variables('analyticRuleObject2')._analyticRulecontentProductId2]",
         "version": "[variables('analyticRuleObject2').analyticRuleVersion2]"
-      }
+      },
+      "condition": "[parameters('DeployAnalyticsRule')]"
     },
     {
       "type": "Microsoft.OperationalInsights/workspaces/providers/contentTemplates",
@@ -9820,7 +10185,7 @@
         "[extensionResourceId(resourceId('Microsoft.OperationalInsights/workspaces', parameters('workspace')), 'Microsoft.SecurityInsights/contentPackages', variables('_solutionId'))]"
       ],
       "properties": {
-        "description": "CloudflareCCFMultipleErrorsSource_AnalyticalRules Analytics Rule with template version 3.2.0",
+        "description": "CloudflareCCFMultipleErrorsSource_AnalyticalRules Analytics Rule with template version 3.3.0",
         "mainTemplate": {
           "$schema": "https://schema.management.azure.com/schemas/2019-04-01/deploymentTemplate.json#",
           "contentVersion": "[variables('analyticRuleObject3').analyticRuleVersion3]",
@@ -9848,10 +10213,10 @@
                 "status": "Available",
                 "requiredDataConnectors": [
                   {
-                    "connectorId": "CloudflareDataConnector",
                     "dataTypes": [
                       "Cloudflare"
-                    ]
+                    ],
+                    "connectorId": "CloudflareDataConnector"
                   }
                 ],
                 "tactics": [
@@ -9866,8 +10231,8 @@
                     "entityType": "IP",
                     "fieldMappings": [
                       {
-                        "columnName": "SrcIpAddr",
-                        "identifier": "Address"
+                        "identifier": "Address",
+                        "columnName": "SrcIpAddr"
                       }
                     ]
                   }
@@ -9914,7 +10279,8 @@
         "contentProductId": "[variables('analyticRuleObject3')._analyticRulecontentProductId3]",
         "id": "[variables('analyticRuleObject3')._analyticRulecontentProductId3]",
         "version": "[variables('analyticRuleObject3').analyticRuleVersion3]"
-      }
+      },
+      "condition": "[parameters('DeployAnalyticsRule')]"
     },
     {
       "type": "Microsoft.OperationalInsights/workspaces/providers/contentTemplates",
@@ -9925,7 +10291,7 @@
         "[extensionResourceId(resourceId('Microsoft.OperationalInsights/workspaces', parameters('workspace')), 'Microsoft.SecurityInsights/contentPackages', variables('_solutionId'))]"
       ],
       "properties": {
-        "description": "CloudflareCCFMultipleUAs_AnalyticalRules Analytics Rule with template version 3.2.0",
+        "description": "CloudflareCCFMultipleUAs_AnalyticalRules Analytics Rule with template version 3.3.0",
         "mainTemplate": {
           "$schema": "https://schema.management.azure.com/schemas/2019-04-01/deploymentTemplate.json#",
           "contentVersion": "[variables('analyticRuleObject4').analyticRuleVersion4]",
@@ -9953,10 +10319,10 @@
                 "status": "Available",
                 "requiredDataConnectors": [
                   {
-                    "connectorId": "CloudflareDataConnector",
                     "dataTypes": [
                       "Cloudflare"
-                    ]
+                    ],
+                    "connectorId": "CloudflareDataConnector"
                   }
                 ],
                 "tactics": [
@@ -9971,8 +10337,8 @@
                     "entityType": "IP",
                     "fieldMappings": [
                       {
-                        "columnName": "SrcIpAddr",
-                        "identifier": "Address"
+                        "identifier": "Address",
+                        "columnName": "SrcIpAddr"
                       }
                     ]
                   }
@@ -10019,7 +10385,8 @@
         "contentProductId": "[variables('analyticRuleObject4')._analyticRulecontentProductId4]",
         "id": "[variables('analyticRuleObject4')._analyticRulecontentProductId4]",
         "version": "[variables('analyticRuleObject4').analyticRuleVersion4]"
-      }
+      },
+      "condition": "[parameters('DeployAnalyticsRule')]"
     },
     {
       "type": "Microsoft.OperationalInsights/workspaces/providers/contentTemplates",
@@ -10030,7 +10397,7 @@
         "[extensionResourceId(resourceId('Microsoft.OperationalInsights/workspaces', parameters('workspace')), 'Microsoft.SecurityInsights/contentPackages', variables('_solutionId'))]"
       ],
       "properties": {
-        "description": "CloudflareCCFUnexpectedCountry_AnalyticalRules Analytics Rule with template version 3.2.0",
+        "description": "CloudflareCCFUnexpectedCountry_AnalyticalRules Analytics Rule with template version 3.3.0",
         "mainTemplate": {
           "$schema": "https://schema.management.azure.com/schemas/2019-04-01/deploymentTemplate.json#",
           "contentVersion": "[variables('analyticRuleObject5').analyticRuleVersion5]",
@@ -10058,10 +10425,10 @@
                 "status": "Available",
                 "requiredDataConnectors": [
                   {
-                    "connectorId": "CloudflareDataConnector",
                     "dataTypes": [
                       "Cloudflare"
-                    ]
+                    ],
+                    "connectorId": "CloudflareDataConnector"
                   }
                 ],
                 "tactics": [
@@ -10076,8 +10443,8 @@
                     "entityType": "IP",
                     "fieldMappings": [
                       {
-                        "columnName": "SrcIpAddr",
-                        "identifier": "Address"
+                        "identifier": "Address",
+                        "columnName": "SrcIpAddr"
                       }
                     ]
                   },
@@ -10085,8 +10452,8 @@
                     "entityType": "URL",
                     "fieldMappings": [
                       {
-                        "columnName": "CompleteUrl",
-                        "identifier": "Url"
+                        "identifier": "Url",
+                        "columnName": "CompleteUrl"
                       }
                     ]
                   }
@@ -10133,7 +10500,8 @@
         "contentProductId": "[variables('analyticRuleObject5')._analyticRulecontentProductId5]",
         "id": "[variables('analyticRuleObject5')._analyticRulecontentProductId5]",
         "version": "[variables('analyticRuleObject5').analyticRuleVersion5]"
-      }
+      },
+      "condition": "[parameters('DeployAnalyticsRule')]"
     },
     {
       "type": "Microsoft.OperationalInsights/workspaces/providers/contentTemplates",
@@ -10144,7 +10512,7 @@
         "[extensionResourceId(resourceId('Microsoft.OperationalInsights/workspaces', parameters('workspace')), 'Microsoft.SecurityInsights/contentPackages', variables('_solutionId'))]"
       ],
       "properties": {
-        "description": "CloudflareCCFUnexpectedPost_AnalyticalRules Analytics Rule with template version 3.2.0",
+        "description": "CloudflareCCFUnexpectedPost_AnalyticalRules Analytics Rule with template version 3.3.0",
         "mainTemplate": {
           "$schema": "https://schema.management.azure.com/schemas/2019-04-01/deploymentTemplate.json#",
           "contentVersion": "[variables('analyticRuleObject6').analyticRuleVersion6]",
@@ -10172,10 +10540,10 @@
                 "status": "Available",
                 "requiredDataConnectors": [
                   {
-                    "connectorId": "CloudflareDataConnector",
                     "dataTypes": [
                       "Cloudflare"
-                    ]
+                    ],
+                    "connectorId": "CloudflareDataConnector"
                   }
                 ],
                 "tactics": [
@@ -10191,8 +10559,8 @@
                     "entityType": "IP",
                     "fieldMappings": [
                       {
-                        "columnName": "SrcIpAddr",
-                        "identifier": "Address"
+                        "identifier": "Address",
+                        "columnName": "SrcIpAddr"
                       }
                     ]
                   }
@@ -10239,7 +10607,8 @@
         "contentProductId": "[variables('analyticRuleObject6')._analyticRulecontentProductId6]",
         "id": "[variables('analyticRuleObject6')._analyticRulecontentProductId6]",
         "version": "[variables('analyticRuleObject6').analyticRuleVersion6]"
-      }
+      },
+      "condition": "[parameters('DeployAnalyticsRule')]"
     },
     {
       "type": "Microsoft.OperationalInsights/workspaces/providers/contentTemplates",
@@ -10250,7 +10619,7 @@
         "[extensionResourceId(resourceId('Microsoft.OperationalInsights/workspaces', parameters('workspace')), 'Microsoft.SecurityInsights/contentPackages', variables('_solutionId'))]"
       ],
       "properties": {
-        "description": "CloudflareCCFUnexpectedRequest_AnalyticalRules Analytics Rule with template version 3.2.0",
+        "description": "CloudflareCCFUnexpectedRequest_AnalyticalRules Analytics Rule with template version 3.3.0",
         "mainTemplate": {
           "$schema": "https://schema.management.azure.com/schemas/2019-04-01/deploymentTemplate.json#",
           "contentVersion": "[variables('analyticRuleObject7').analyticRuleVersion7]",
@@ -10278,10 +10647,10 @@
                 "status": "Available",
                 "requiredDataConnectors": [
                   {
-                    "connectorId": "CloudflareDataConnector",
                     "dataTypes": [
                       "Cloudflare"
-                    ]
+                    ],
+                    "connectorId": "CloudflareDataConnector"
                   }
                 ],
                 "tactics": [
@@ -10296,8 +10665,8 @@
                     "entityType": "IP",
                     "fieldMappings": [
                       {
-                        "columnName": "SrcIpAddr",
-                        "identifier": "Address"
+                        "identifier": "Address",
+                        "columnName": "SrcIpAddr"
                       }
                     ]
                   }
@@ -10344,7 +10713,8 @@
         "contentProductId": "[variables('analyticRuleObject7')._analyticRulecontentProductId7]",
         "id": "[variables('analyticRuleObject7')._analyticRulecontentProductId7]",
         "version": "[variables('analyticRuleObject7').analyticRuleVersion7]"
-      }
+      },
+      "condition": "[parameters('DeployAnalyticsRule')]"
     },
     {
       "type": "Microsoft.OperationalInsights/workspaces/providers/contentTemplates",
@@ -10355,7 +10725,7 @@
         "[extensionResourceId(resourceId('Microsoft.OperationalInsights/workspaces', parameters('workspace')), 'Microsoft.SecurityInsights/contentPackages', variables('_solutionId'))]"
       ],
       "properties": {
-        "description": "CloudflareCCFUnexpectedUrl_AnalyticalRules Analytics Rule with template version 3.2.0",
+        "description": "CloudflareCCFUnexpectedUrl_AnalyticalRules Analytics Rule with template version 3.3.0",
         "mainTemplate": {
           "$schema": "https://schema.management.azure.com/schemas/2019-04-01/deploymentTemplate.json#",
           "contentVersion": "[variables('analyticRuleObject8').analyticRuleVersion8]",
@@ -10383,10 +10753,10 @@
                 "status": "Available",
                 "requiredDataConnectors": [
                   {
-                    "connectorId": "CloudflareDataConnector",
                     "dataTypes": [
                       "Cloudflare"
-                    ]
+                    ],
+                    "connectorId": "CloudflareDataConnector"
                   }
                 ],
                 "tactics": [
@@ -10401,8 +10771,8 @@
                     "entityType": "IP",
                     "fieldMappings": [
                       {
-                        "columnName": "SrcIpAddr",
-                        "identifier": "Address"
+                        "identifier": "Address",
+                        "columnName": "SrcIpAddr"
                       }
                     ]
                   }
@@ -10449,7 +10819,8 @@
         "contentProductId": "[variables('analyticRuleObject8')._analyticRulecontentProductId8]",
         "id": "[variables('analyticRuleObject8')._analyticRulecontentProductId8]",
         "version": "[variables('analyticRuleObject8').analyticRuleVersion8]"
-      }
+      },
+      "condition": "[parameters('DeployAnalyticsRule')]"
     },
     {
       "type": "Microsoft.OperationalInsights/workspaces/providers/contentTemplates",
@@ -10460,7 +10831,7 @@
         "[extensionResourceId(resourceId('Microsoft.OperationalInsights/workspaces', parameters('workspace')), 'Microsoft.SecurityInsights/contentPackages', variables('_solutionId'))]"
       ],
       "properties": {
-        "description": "CloudflareCCFWafThreatAllowed_AnalyticalRules Analytics Rule with template version 3.2.0",
+        "description": "CloudflareCCFWafThreatAllowed_AnalyticalRules Analytics Rule with template version 3.3.0",
         "mainTemplate": {
           "$schema": "https://schema.management.azure.com/schemas/2019-04-01/deploymentTemplate.json#",
           "contentVersion": "[variables('analyticRuleObject9').analyticRuleVersion9]",
@@ -10488,10 +10859,10 @@
                 "status": "Available",
                 "requiredDataConnectors": [
                   {
-                    "connectorId": "CloudflareDataConnector",
                     "dataTypes": [
                       "Cloudflare"
-                    ]
+                    ],
+                    "connectorId": "CloudflareDataConnector"
                   }
                 ],
                 "tactics": [
@@ -10506,8 +10877,8 @@
                     "entityType": "IP",
                     "fieldMappings": [
                       {
-                        "columnName": "SrcIpAddr",
-                        "identifier": "Address"
+                        "identifier": "Address",
+                        "columnName": "SrcIpAddr"
                       }
                     ]
                   },
@@ -10515,8 +10886,8 @@
                     "entityType": "URL",
                     "fieldMappings": [
                       {
-                        "columnName": "CompleteUrl",
-                        "identifier": "Url"
+                        "identifier": "Url",
+                        "columnName": "CompleteUrl"
                       }
                     ]
                   }
@@ -10563,7 +10934,8 @@
         "contentProductId": "[variables('analyticRuleObject9')._analyticRulecontentProductId9]",
         "id": "[variables('analyticRuleObject9')._analyticRulecontentProductId9]",
         "version": "[variables('analyticRuleObject9').analyticRuleVersion9]"
-      }
+      },
+      "condition": "[parameters('DeployAnalyticsRule')]"
     },
     {
       "type": "Microsoft.OperationalInsights/workspaces/providers/contentTemplates",
@@ -10574,7 +10946,7 @@
         "[extensionResourceId(resourceId('Microsoft.OperationalInsights/workspaces', parameters('workspace')), 'Microsoft.SecurityInsights/contentPackages', variables('_solutionId'))]"
       ],
       "properties": {
-        "description": "CloudflareCCFXSSProbingPattern_AnalyticalRules Analytics Rule with template version 3.2.0",
+        "description": "CloudflareCCFXSSProbingPattern_AnalyticalRules Analytics Rule with template version 3.3.0",
         "mainTemplate": {
           "$schema": "https://schema.management.azure.com/schemas/2019-04-01/deploymentTemplate.json#",
           "contentVersion": "[variables('analyticRuleObject10').analyticRuleVersion10]",
@@ -10602,10 +10974,10 @@
                 "status": "Available",
                 "requiredDataConnectors": [
                   {
-                    "connectorId": "CloudflareDataConnector",
                     "dataTypes": [
                       "Cloudflare"
-                    ]
+                    ],
+                    "connectorId": "CloudflareDataConnector"
                   }
                 ],
                 "tactics": [
@@ -10620,8 +10992,8 @@
                     "entityType": "IP",
                     "fieldMappings": [
                       {
-                        "columnName": "SrcIpAddr",
-                        "identifier": "Address"
+                        "identifier": "Address",
+                        "columnName": "SrcIpAddr"
                       }
                     ]
                   },
@@ -10629,8 +11001,8 @@
                     "entityType": "URL",
                     "fieldMappings": [
                       {
-                        "columnName": "CompleteUrl",
-                        "identifier": "Url"
+                        "identifier": "Url",
+                        "columnName": "CompleteUrl"
                       }
                     ]
                   }
@@ -10677,14 +11049,15 @@
         "contentProductId": "[variables('analyticRuleObject10')._analyticRulecontentProductId10]",
         "id": "[variables('analyticRuleObject10')._analyticRulecontentProductId10]",
         "version": "[variables('analyticRuleObject10').analyticRuleVersion10]"
-      }
+      },
+      "condition": "[parameters('DeployAnalyticsRule')]"
     },
     {
       "type": "Microsoft.OperationalInsights/workspaces/providers/contentPackages",
       "apiVersion": "2023-04-01-preview",
       "location": "[parameters('workspace-location')]",
       "properties": {
-        "version": "3.2.0",
+        "version": "3.3.0",
         "kind": "Solution",
         "contentSchemaVersion": "3.0.0",
         "displayName": "Cloudflare CCF",
@@ -10843,6 +11216,19 @@
         }
       },
       "name": "[concat(parameters('workspace'),'/Microsoft.SecurityInsights/', variables('_solutionId'))]"
+    },
+    {
+      "type": "Microsoft.Resources/deployments",
+      "apiVersion": "2025-04-01",
+      "name": "pid-b74ec0ab-c5fc-4f34-9916-73d1b8604fc3-partnercenter",
+      "properties": {
+        "mode": "Incremental",
+        "template": {
+          "$schema": "https://schema.management.azure.com/schemas/2019-04-01/deploymentTemplate.json#",
+          "contentVersion": "1.0.0.0",
+          "resources": []
+        }
+      }
     }
   ],
   "outputs": {}

@@ -341,6 +341,15 @@ $tests = [ordered]@{
                 $fixture = if ($managedAuth) { $managedCollector } else { $servicePrincipalCollector }
                 $assignments = @($fixture.properties.template.resources | Where-Object type -like '*/providers/roleAssignments')
                 Assert-Equal $assignments.Count 3
+                foreach ($assignment in $assignments) {
+                    if ($managedAuth) {
+                        Assert-Equal $assignment.apiVersion '2022-04-01'
+                        Assert-Equal $assignment.properties.principalType 'ServicePrincipal'
+                    } else {
+                        Assert-Equal $assignment.apiVersion '2018-01-01-preview'
+                        Assert-Equal $assignment.properties.ContainsKey('principalType') $false
+                    }
+                }
                 $blobAssignment = @($assignments | Where-Object type -like '*/blobServices/containers/providers/roleAssignments')[0]
                 $blobRole = if ($managedAuth) { 'storageBlobReaderRoleId' } else { 'storageBlobContributorRoleId' }
                 Assert-Equal $blobAssignment.properties.roleDefinitionId "[[variables('$blobRole')]"

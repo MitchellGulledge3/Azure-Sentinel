@@ -218,6 +218,14 @@ function Get-StorageAccountDeploymentTemplate {
             resourceGroup  = "[[parameters('StorageAccountResourceGroupName')]"
         }
 
+        if ($isManagedServicePrincipal) {
+            # The legacy role assignment API cannot carry principalType.
+            foreach ($assignment in $storageDeploymentTemplate.properties.template.resources | Where-Object type -like '*/providers/roleAssignments') {
+                $assignment.apiVersion = '2022-04-01'
+                $assignment.properties['principalType'] = 'ServicePrincipal'
+            }
+        }
+
         $hasAdvancedFilters = $false
         if ($null -ne $eventGridAdvancedFilters) {
             if ($eventGridAdvancedFilters -is [System.Array]) {
