@@ -42,7 +42,7 @@
           "Accept": "application/json",
           "Content-Type": "application/json"
         },
-        "queryParametersTemplate": "{\"query\":\"query SentinelIssues($page: PaginationContextInput!) { issues { items(paginationContext: $page) { __typename edges { node { id title severity status createdAt environmentId policyId targetResourceType url } } pageInfo { endCursor hasNextPage } } } }\",\"variables\":{\"page\":{\"take\":10,\"cursor\":null}}}"
+        "queryParametersTemplate": "{\"query\":\"query SentinelIssues($page: PaginationContextInput!) { issues { items(paginationContext: $page) { __typename edges { node { id title severity status createdAt environmentId policyId targetResourceType url } } pageInfo { endCursor hasNextPage } } } }\",\"variables\":{\"page\":{\"take\":10}}}"
       },
       "paging": {
         "pagingType": "NextPageToken",

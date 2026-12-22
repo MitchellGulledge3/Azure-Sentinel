@@ -3,14 +3,11 @@
 Paste the prompt below into Claude Code in an authorized Azure-Sentinel checkout.
 Provide API access through an approved local secret mechanism, not in this prompt.
 
-**Implementation update:** actual CCF JSON and a standalone ARM deployment now
-exist under [`Solutions/Noma`](../../../Solutions/Noma/README.md). Read that
-directory first. The exact configured authentication and two-page request were
-tested against the demo API, and Azure CCF itself ingested all 12 issue IDs with
-matching fields and timestamps. Production expiry/retry/error qualification and
-publication remain. Continue from that implementation rather than rebuilding from the
-synthetic demo. The verified original `issues` API supports snapshots, not
-timestamp-based incremental collection.
+**3.2.0 CCF-only reference:** start with
+[`Solutions/Noma`](../../../Solutions/Noma/README.md), not the synthetic demo.
+An earlier build collected twelve issues over two pages. Verify this version
+independently, especially the first request without a cursor, the row filter,
+partial GraphQL responses, retries and connector-page rendering.
 
 ---
 
@@ -23,9 +20,9 @@ live behavior or publishing success.
 ## Starting reference
 
 Repository: https://github.com/MitchellGulledge3/Azure-Sentinel
-Draft PR: https://github.com/MitchellGulledge3/Azure-Sentinel/pull/3
-Reference branch: `reference/noma-synthetic-demo`
-Reference commit: `58ee0c900a1c2c681ec64af19b40976c715fc1ba`
+Parent draft: https://github.com/MitchellGulledge3/Azure-Sentinel/pull/3
+Reference branch: `reference/noma-ccf-3.2.0` (the follow-up draft)
+Reference commit: use the reviewed 40-character head SHA from the follow-up, not the parent.
 Reference directory: `docs/reference/noma-synthetic-demo/`
 
 ### Preflight: create your own implementation branch
@@ -42,19 +39,20 @@ gh repo view --json nameWithOwner,parent,defaultBranchRef
 
 Create an implementation branch from the Noma fork's current, approved base
 branch; do not assume `master` or `main` is the base. Add the personal reference
-repository as a read-only remote and fetch the pinned reference snapshot:
+repository as a read-only remote. Verify its URL before fetching, use a clean
+implementation branch and stop if it already has conflicting work. Set
+`REVIEWED_SHA` to the approved follow-up commit and check it against the fetch:
 
 ```bash
 git remote get-url copilot-reference >/dev/null 2>&1 ||
   git remote add copilot-reference https://github.com/MitchellGulledge3/Azure-Sentinel.git
-git fetch copilot-reference reference/noma-synthetic-demo
-git rev-parse copilot-reference/reference/noma-synthetic-demo
-git cat-file -e 58ee0c900a1c2c681ec64af19b40976c715fc1ba^{commit}
-git switch -c <noma-feature-branch> <fork-name>/<approved-base>
-git checkout 58ee0c900a1c2c681ec64af19b40976c715fc1ba --
-  Solutions/Noma
-  Logos/noma-placeholder.svg
-  docs/reference/noma-synthetic-demo/ccf-deployment
+test "$(git remote get-url copilot-reference)" = "https://github.com/MitchellGulledge3/Azure-Sentinel.git" &&
+  test -z "$(git status --porcelain)" &&
+  git fetch --no-tags copilot-reference refs/heads/reference/noma-ccf-3.2.0 &&
+  test "$(git rev-parse 'FETCH_HEAD^{commit}')" = "$REVIEWED_SHA" &&
+  git restore --overlay --source="$REVIEWED_SHA" -- \
+    Solutions/Noma Logos/noma-placeholder.svg \
+    docs/reference/noma-synthetic-demo/ccf-deployment
 ```
 
 Stop and report the blocker if the Noma fork, base branch, remote, reference
@@ -70,11 +68,11 @@ files and the current implementation under `Solutions/Noma/`. Read
 
 These files implement the verified source contract: JSON `clientId`/`secret`
 login at `/auth`, `accessToken` bearer use at `/graphql/v1`,
-`PaginationContextInput` with `take` and `cursor`, and traversal through
+`POSTURE_READ`, `PaginationContextInput` with `take: 10` and a cursor only on
+subsequent requests, and traversal through
 `data.issues.items.edges[*].node` until `hasNextPage=false`. They contain no
-credentials. Initial all-page Azure CCF ingestion is verified; recurring
-runtime behavior and publishing metadata remain. The separate
-`docs/reference/noma-synthetic-demo/` directory is synthetic and must stay
+credentials. Qualify all-page collection and publishing metadata separately.
+The demo under `docs/reference/noma-synthetic-demo/` is synthetic and must stay
 separate from the real CCF implementation. Its schema and fixtures are fictional.
 Do not copy it into production package data or route real API rows into
 `NomaDemoFindings_CL`.
@@ -111,7 +109,7 @@ environment/secret storage, redact logs, and never commit credentials, capabilit
 URLs, real customer payloads or personalized deployment state. If access is
 blocked, clearly separate offline work from live acceptance still outstanding.
 
-## 2. Choose the simplest supported collection architecture
+## 2. Qualify native CCF
 
 Evaluate the actual documented API against current Codeless Connector Framework
 (CCF) capabilities: GraphQL POST bodies/variables, authentication, paging,
@@ -119,19 +117,15 @@ incremental filtering, GraphQL error detection, checkpoints and retry behavior.
 Support the decision with current documentation and an executable spike.
 Do not treat HTTP POST support alone as proof that GraphQL collection works.
 
-Prefer CCF only when the complete contract is expressible and tested. If not,
-implement a scheduled Azure Function collector using managed identity for Azure
-Monitor Logs Ingestion, a DCR/custom table, and approved secret storage for Noma
-credentials. Explain the specific CCF limitation and reuse supported repository
-patterns. Do not force unsupported behavior into a template.
-
-Handle GraphQL HTTP 200 `errors` and partial `data` explicitly. Never advance
-checkpoints past unprocessed/failed pages. Define bounded retries/backoff for
-429/transient failures, pagination loop protection, durable checkpointing,
-restart/replay behavior, overlap windows and duplicate handling. Logs Ingestion
-does not supply application-level exactly-once delivery: document the chosen
-at-least-once semantics and any query-side deduplication by stable ID/update time.
-Do not claim exactly-once ingestion.
+Keep the implementation CCF only. If a requirement is not expressible, record
+the limitation and stop release rather than adding a separate collector.
+The configured `IssuesItemsResponse` marker can match `data` alongside
+HTTP 200 GraphQL `errors`. The DCR sees only nodes. Its ID, severity and status
+guards are not page validation. The read-only probe is stricter than the poller.
+Test a partial response after a valid page and record retries and rows written.
+Confirm bounded recovery after 429s, token expiry, repeated cursors and restarts.
+Do not promise atomic snapshots or exactly-once ingestion. Use the latest
+`TimeGenerated` per `IssueId`; absence never proves resolution.
 
 ## 3. Implement the supported solution
 

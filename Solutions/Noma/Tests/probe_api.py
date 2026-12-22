@@ -3,7 +3,6 @@
 
 import argparse
 from collections import Counter
-import copy
 import json
 import os
 from pathlib import Path
@@ -32,37 +31,41 @@ def load_poller():
 
 def page_payload(poller, cursor=None):
     payload = json.loads(poller["request"]["queryParametersTemplate"])
-    payload["variables"]["page"]["cursor"] = cursor
+    if cursor is not None:
+        payload["variables"]["page"]["cursor"] = cursor
     return payload
 
 
 def validate_page(response):
-    if response.get("errors"):
-        raise ValueError("GraphQL returned errors, including possible partial data; collection failed.")
-    if not isinstance(response.get("data"), dict):
-        raise ValueError("GraphQL data is missing.")
-    items = response["data"]["issues"]["items"]
+    if not isinstance(response, dict) or response.get("errors", []) != []:
+        raise ValueError("Invalid GraphQL response or GraphQL errors; scan incomplete.")
+    try:
+        items = response["data"]["issues"]["items"]
+        edges = items["edges"]
+        page = items["pageInfo"]
+    except (KeyError, TypeError):
+        raise ValueError("Malformed GraphQL issue page.") from None
     if items.get("__typename") != "IssuesItemsResponse":
         raise ValueError("Unexpected issue response type.")
+    if not isinstance(edges, list) or not isinstance(page, dict):
+        raise ValueError("Invalid edges or pageInfo.")
     records = []
-    for edge in items["edges"]:
-        node = edge["node"]
+    for edge in edges:
+        node = edge.get("node") if isinstance(edge, dict) else None
         if not isinstance(node, dict) or set(node) != NODE_FIELDS:
             raise ValueError("Unexpected issue fields.")
-        if any(not isinstance(node[field], str) for field in NODE_FIELDS) or not node["id"]:
-            raise ValueError("Unexpected issue field types or missing ID.")
-        records.append(copy.deepcopy(node))
-    page = items["pageInfo"]
+        if any(not isinstance(value, str) for value in node.values()):
+            raise ValueError("Unexpected issue field types.")
+        if any(not node[field].strip() for field in ("id", "severity", "status")):
+            raise ValueError("Missing issue ID, severity or status.")
+        records.append(node)
     if not isinstance(page.get("hasNextPage"), bool):
         raise ValueError("Unexpected pagination metadata.")
     more = page["hasNextPage"]
     end_cursor = page.get("endCursor")
-    if more:
-        if not isinstance(end_cursor, str) or not end_cursor:
-            raise ValueError("Unexpected pagination metadata.")
-    elif end_cursor is not None and not isinstance(end_cursor, str):
+    if end_cursor is not None and not isinstance(end_cursor, str):
         raise ValueError("Unexpected pagination metadata.")
-    if more and not records:
+    if more and (not records or not end_cursor or not end_cursor.strip()):
         raise ValueError("Pagination claims another page without records or a cursor.")
     return records, end_cursor, more
 
@@ -94,8 +97,11 @@ def collect(poller, token, max_pages, sender=post_json, pause=time.sleep):
     severities = Counter()
     total = 0
     for page_number in range(1, max_pages + 1):
-        response = sender(poller["request"]["apiEndpoint"], page_payload(poller, cursor), token)
+        payload = page_payload(poller, cursor)
+        response = sender(poller["request"]["apiEndpoint"], payload, token)
         records, next_cursor, more = validate_page(response)
+        if len(records) > payload["variables"]["page"]["take"]:
+            raise ValueError("API returned more issues than requested.")
         page_ids = [record["id"] for record in records]
         if len(set(page_ids)) != len(page_ids) or ids.intersection(page_ids):
             raise ValueError("Overlapping issue IDs: the snapshot may have changed during pagination.")
@@ -108,7 +114,8 @@ def collect(poller, token, max_pages, sender=post_json, pause=time.sleep):
             raise ValueError("Repeated cursor; refusing a pagination loop.")
         cursors.add(next_cursor)
         cursor = next_cursor
-        pause(1)
+        if page_number < max_pages:
+            pause(1)
     raise ValueError("Maximum page count reached before snapshot completion.")
 
 
@@ -128,8 +135,8 @@ def main():
         auth["TokenEndpoint"],
         {auth["userName"]["key"]: client_id, auth["password"]["key"]: secret},
     )
-    token = result.get("accessToken")
-    if not isinstance(token, str) or not token:
+    token = result.get("accessToken") if isinstance(result, dict) else None
+    if not isinstance(token, str) or not token or any(c.isspace() for c in token):
         raise ValueError("Authentication returned no usable accessToken.")
     print(json.dumps(collect(poller, token, args.max_pages), indent=2))
 

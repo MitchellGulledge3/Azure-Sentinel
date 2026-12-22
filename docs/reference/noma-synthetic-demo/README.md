@@ -5,12 +5,10 @@ Content Hub package.** No Noma request is made. All findings and field mappings
 are invented examples, not an asserted Noma API contract.
 
 For the subsequent **actual CCF connector implementation**, see
-[`Solutions/Noma`](../../../Solutions/Noma/README.md). Its request/auth/pagination
-were exercised against the Noma demo API, and Azure CCF itself ingested all
-twelve live issues with matching fields and timestamps in an approved lab.
-The live CCF implementation is under `Solutions/Noma`; this directory remains
-synthetic-only. Repeated-poll recovery, expiry/error behavior and publication
-remain separate gates.
+[`Solutions/Noma`](../../../Solutions/Noma/README.md). An earlier CCF build
+collected twelve live issues in a lab. That is not evidence for the 3.2.0
+draft. Only the `ccf-deployment` subdirectory here is for the real connector;
+the demo and fixtures below are independent.
 
 Use this to demonstrate the Sentinel ingestion and investigation experience,
 then give [CLAUDE_HANDOFF.md](CLAUDE_HANDOFF.md) to Noma's implementer to build,
@@ -126,16 +124,10 @@ so the browser selects the intended tenant and subscription.
 
 ## What remains before publication
 
-Noma must supply authorized access and the actual GraphQL/authentication contract.
-Then implement and prove live collection, operational behavior, field mapping,
-deployment UX, support ownership, and solution packaging. CCF compatibility is
-an open decision, not a feature of this demo. The handoff includes acceptance
-gates and an Azure Function alternative if the documented API exceeds CCF.
-
-There is deliberately no `Solutions/Noma` manifest or generated package here.
-Python tests and Bicep compilation are reference checks, not Sentinel solution
-certification. Run the repository's canonical solution build/validation process
-only after a real solution exists. No marketplace publication is implied.
+The [CCF-only handoff](CLAUDE_HANDOFF.md) covers live paging, partial GraphQL
+errors, retries, deployment UX and support ownership. The draft solution ZIP
+does not install this synthetic demo. Demo ingestion is not proof of CCF
+collection, solution certification or Marketplace publication.
 
 After the lab, inspect and remove only the three demo resources if no longer
 needed. Deleting a table removes its data; confirm ownership first. Do not delete

@@ -1,13 +1,13 @@
 // Latest observed state. Repeated IDs across snapshots are intentional.
 NomaIssues_CL
-| where TimeGenerated > ago(2d)
+| where TimeGenerated > ago(2d) and isnotempty(IssueId)
 | summarize arg_max(TimeGenerated, *) by IssueId
 | project TimeGenerated, IssueId, Title, Severity, Status, EnvironmentId, CreatedTime, IssueUrl
 | order by TimeGenerated desc
 
-// Current severity distribution, not total observations across repeated polls.
+// Severity distribution of the latest observations, not an inventory guarantee.
 NomaIssues_CL
-| where TimeGenerated > ago(2d)
+| where TimeGenerated > ago(2d) and isnotempty(IssueId)
 | summarize arg_max(TimeGenerated, *) by IssueId
 | summarize Issues=count() by Severity, Status
 
