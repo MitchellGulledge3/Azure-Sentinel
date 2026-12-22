@@ -8,18 +8,19 @@
     "totalRetentionInDays": 30,
     "schema": {
       "name": "NomaIssues_CL",
+      "description": "Observations of Noma AI security posture issues, repeated for each complete or partial inventory poll.",
       "columns": [
-        {"name": "TimeGenerated", "type": "datetime"},
-        {"name": "IssueId", "type": "string"},
-        {"name": "Title", "type": "string"},
-        {"name": "Severity", "type": "string"},
-        {"name": "Status", "type": "string"},
-        {"name": "SourceCreatedAt", "type": "string"},
-        {"name": "CreatedTime", "type": "datetime"},
-        {"name": "EnvironmentId", "type": "string"},
-        {"name": "PolicyId", "type": "string"},
-        {"name": "TargetResourceType", "type": "string"},
-        {"name": "IssueUrl", "type": "string"}
+        {"name": "TimeGenerated", "type": "datetime", "description": "UTC time when Azure Monitor transformed this observation."},
+        {"name": "IssueId", "type": "string", "description": "Noma issue identifier used to group observations for a single tenant."},
+        {"name": "Title", "type": "string", "description": "Finding title returned by Noma for the observed issue."},
+        {"name": "Severity", "type": "string", "description": "Severity assigned by Noma when the issue was observed."},
+        {"name": "Status", "type": "string", "description": "Observed Noma issue state such as OPEN, CLOSED or EXCLUDED."},
+        {"name": "SourceCreatedAt", "type": "string", "description": "Original issue creation time string returned by Noma."},
+        {"name": "CreatedTime", "type": "datetime", "description": "Parsed UTC creation time of the issue, empty when parsing fails."},
+        {"name": "EnvironmentId", "type": "string", "description": "Identifier of the Noma environment where the issue was detected."},
+        {"name": "PolicyId", "type": "string", "description": "Identifier of the Noma policy that generated the issue."},
+        {"name": "TargetResourceType", "type": "string", "description": "Noma entity type of the resource affected by this issue."},
+        {"name": "IssueUrl", "type": "string", "description": "Link to the issue in the authenticated Noma application."}
       ]
     }
   }
